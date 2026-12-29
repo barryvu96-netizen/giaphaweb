@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gia Phả Nội – Ngoại</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- ============== HEADER ============== -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">族</div>
+      <div class="brand-text">
+        <span class="brand-title" id="brand-family-name">Gia Phả Nội – Ngoại</span>
+        <span class="brand-sub" id="brand-meta">Ngày giỗ Dương lịch</span>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" aria-label="Điều hướng chính">
+      <button class="nav-tab active" data-tab="tree">Sơ đồ cây</button>
+      <button class="nav-tab" data-tab="anniversaries">Lịch giỗ dương lịch</button>
+      <button class="nav-tab" data-tab="kinship">Tra cứu xưng hô</button>
+      <button class="nav-tab" data-tab="stats">Thống kê</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <div class="search-wrap">
+        <span class="search-icon">⌕</span>
+        <input id="global-search" class="search-input" type="search" placeholder="Tìm thành viên..." autocomplete="off">
+        <div id="search-dropdown" class="search-dropdown"></div>
+      </div>
+
+      <button id="btn-toggle-lock" class="btn btn-lock" title="Bật/tắt chế độ Chỉ xem">
+        <span id="lock-label">Chỉnh sửa</span>
+      </button>
+
+      <button id="btn-cloud-auth" class="btn btn-lock" style="display:none" title="Đăng nhập Google quản trị">
+        <span id="cloud-auth-label">🔒 Đăng nhập</span>
+      </button>
+
+      <button id="btn-open-kinship-settings" class="btn" title="Tùy chỉnh xưng hô Bắc/Nam">
+        Xưng hô
+      </button>
+
+      <button id="btn-open-data" class="btn btn-gold" title="Xuất/Nhập JSON, PNG, PDF">
+        Dữ liệu
+      </button>
+    </div>
+  </header>
+
+  <div class="view-only-banner" id="view-only-banner">
+    Đang ở chế độ <strong>Chỉ xem</strong> — mọi thao tác thêm, sửa, xóa đã được khóa để tránh bấm nhầm.
+  </div>
+
+  <!-- ============== MAIN ============== -->
+  <main class="app-main">
+
+    <!-- TAB 1: SƠ ĐỒ CÂY -->
+    <section id="tab-tree" class="tab-panel active">
+      <div class="tree-workspace">
+        <div class="tree-toolbar">
+          <div class="segmented" role="group" aria-label="Lọc nhánh gia phả">
+            <button class="seg-btn active" data-lineage="both">Cả 2 bên</button>
+            <button class="seg-btn" data-lineage="paternal">Bên Nội</button>
+            <button class="seg-btn" data-lineage="maternal">Bên Ngoại</button>
+          </div>
+
+          <div class="toolbar-right">
+            <button id="btn-start-quick-kinship" class="btn btn-gold" title="Chọn 2 người trực tiếp trên cây để biết xưng hô">
+              ⇄ So sánh xưng hô
+            </button>
+            <button id="btn-expand-all" class="btn btn-sm" title="Mở rộng toàn bộ nhánh">Mở hết</button>
+            <button id="btn-add-member" class="btn btn-primary edit-only">+ Thêm thành viên</button>
+          </div>
+        </div>
+
+        <div id="kinship-pick-banner" class="kinship-pick-banner">
+          <span id="kinship-pick-text">Chọn nhân vật thứ nhất trên cây...</span>
+          <button id="btn-cancel-pick" type="button">Hủy</button>
+        </div>
+
+        <svg id="tree-svg" class="tree-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+
+        <div id="kinship-float-card" class="kinship-float-card"></div>
+
+        <div class="tree-legend" id="tree-legend">
+          <span><i class="legend-dot" style="background:#9E2A2B"></i>Bên Nội</span>
+          <span><i class="legend-dot" style="background:#3F6A58"></i>Bên Ngoại</span>
+          <span><i class="legend-dot" style="background:#C49A5C"></i>Nội – Ngoại</span>
+          <span><i class="legend-dot" style="background:#8C7A6B"></i>Dâu / Rể</span>
+          <span>✦ Đã mất</span>
+          <span>--- Ly hôn / Con nuôi</span>
+        </div>
+
+        <div class="zoom-controls">
+          <button id="btn-zoom-out" class="btn btn-icon" title="Thu nhỏ">−</button>
+          <button id="btn-zoom-fit" class="btn btn-sm" title="Vừa màn hình">Vừa khung</button>
+          <button id="btn-zoom-root" class="btn btn-sm" title="Về người gốc">Về gốc</button>
+          <button id="btn-zoom-in" class="btn btn-icon" title="Phóng to">+</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LỊCH GIỖ DƯƠNG LỊCH -->
+    <section id="tab-anniversaries" class="tab-panel">
+      <div class="page-container">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Lịch Ngày Giỗ (Dương Lịch)</h1>
+            <p class="page-subtitle">Toàn bộ ngày giỗ được tính và đếm ngược hoàn toàn theo Dương lịch.</p>
+          </div>
+          <div class="filter-bar">
+            <div class="segmented" id="anniv-lineage-filter">
+              <button class="seg-btn active" data-lineage="both">Tất cả</button>
+              <button class="seg-btn" data-lineage="paternal">Bên Nội</button>
+              <button class="seg-btn" data-lineage="maternal">Bên Ngoại</button>
+            </div>
+            <select id="anniv-window" class="form-control" style="width:auto">
+              <option value="30">Trong 30 ngày tới</option>
+              <option value="60">Trong 60 ngày tới</option>
+              <option value="90" selected>Trong 90 ngày tới</option>
+              <option value="365">Cả năm tới</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 4px; font-size:15px; color:var(--paternal-dark)">Ngày giỗ sắp tới</h3>
+          <div id="anniv-upcoming" class="upcoming-grid"></div>
+        </div>
+
+        <h3 class="serif" style="margin:26px 0 8px; font-size:18px; color:var(--text)">Lịch 12 tháng Dương lịch</h3>
+        <div id="anniv-months" class="months-grid"></div>
+
+        <div id="anniv-unknown-wrap" class="card" style="margin-top:22px; display:none">
+          <h3 style="margin:0 0 8px; font-size:14.5px; color:var(--text-muted)">Đã mất nhưng chưa rõ ngày / tháng mất</h3>
+          <div id="anniv-unknown"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TRA CỨU XƯNG HÔ -->
+    <section id="tab-kinship" class="tab-panel">
+      <div class="page-container">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Tra Cứu Cách Xưng Hô</h1>
+            <p class="page-subtitle" id="kinship-active-preset-label">Chọn 2 người bất kỳ để biết xưng hô 2 chiều và chuỗi giải thích quan hệ.</p>
+          </div>
+          <div class="filter-bar">
+            <button id="btn-kinship-from-root" class="btn btn-sm">Đặt A là người gốc</button>
+            <button id="btn-kinship-customize" class="btn btn-gold btn-sm">Tùy chỉnh từ điển xưng hô</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="kinship-picker-grid">
+            <div class="form-group">
+              <label for="kinship-select-a">Người thứ nhất (A)</label>
+              <select id="kinship-select-a" class="form-control"></select>
+            </div>
+            <button id="btn-kinship-swap" class="btn btn-icon" title="Đảo chiều A ↔ B">⇄</button>
+            <div class="form-group">
+              <label for="kinship-select-b">Người thứ hai (B)</label>
+              <select id="kinship-select-b" class="form-control"></select>
+            </div>
+          </div>
+
+          <div id="kinship-output"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: THỐNG KÊ -->
+    <section id="tab-stats" class="tab-panel">
+      <div class="page-container">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Thống Kê Gia Phả</h1>
+            <p class="page-subtitle">Tổng quan thành viên, các đời và nhánh Nội – Ngoại.</p>
+          </div>
+        </div>
+        <div id="stats-kpis" class="kpi-grid"></div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:16px">
+          <div class="card">
+            <h3 style="margin:0 0 12px; font-size:15px">Phân bố theo thế hệ (Đời)</h3>
+            <div id="stats-generations"></div>
+          </div>
+          <div class="card">
+            <h3 style="margin:0 0 12px; font-size:15px">Phân bố theo nhánh Nội – Ngoại</h3>
+            <div id="stats-lineages"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============== PROFILE SIDE DRAWER ============== -->
+  <aside id="profile-drawer" class="profile-drawer" aria-label="Hồ sơ thành viên">
+    <div class="drawer-header">
+      <div class="drawer-person" id="drawer-person-head"></div>
+      <button id="btn-close-drawer" class="btn btn-icon btn-sm" title="Đóng">✕</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <!-- ============== MODAL: THÊM / SỬA THÀNH VIÊN ============== -->
+  <div id="modal-member" class="modal-backdrop">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-member-title">Thêm thành viên</h3>
+        <button class="btn btn-icon btn-sm" data-close-modal="modal-member">✕</button>
+      </div>
+      <form id="form-member">
+        <div class="modal-body">
+          <input type="hidden" id="fm-id">
+          <div class="avatar-upload-row" style="margin-bottom:14px">
+            <div id="fm-avatar-preview" class="avatar-lg" style="width:60px;height:60px">?</div>
+            <div style="flex:1; min-width:0">
+              <div style="font-weight:600; font-size:13px">Ảnh chân dung (tự nén nhẹ)</div>
+              <div style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px">Ảnh được thu gọn 160×160px để lưu gọn trong file JSON.</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap">
+                <label class="btn btn-sm" style="cursor:pointer">
+                  Chọn ảnh...
+                  <input type="file" id="fm-avatar-file" accept="image/*" style="display:none">
+                </label>
+                <button type="button" id="fm-avatar-clear" class="btn btn-sm">Xóa ảnh</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="fm-fullName">Họ và tên *</label>
+              <input id="fm-fullName" class="form-control" required placeholder="VD: Nguyễn Văn An">
+            </div>
+            <div class="form-group">
+              <label for="fm-nickname">Tên thường gọi / Vai vế ghi nhớ</label>
+              <input id="fm-nickname" class="form-control" placeholder="VD: Ông Hai, Cậu Ba...">
+            </div>
+            <div class="form-group">
+              <label for="fm-gender">Giới tính</label>
+              <select id="fm-gender" class="form-control">
+                <option value="male">Nam</option>
+                <option value="female">Nữ</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="fm-lineage">Nhánh gia phả</label>
+              <select id="fm-lineage" class="form-control">
+                <option value="paternal">Bên Nội</option>
+                <option value="maternal">Bên Ngoại</option>
+                <option value="both">Nội – Ngoại (con chung cặp Bố–Mẹ)</option>
+                <option value="inlaw">Dâu / Rể (kết hôn vào gia đình)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Ngày sinh (Dương lịch — có thể chỉ nhập năm)</label>
+              <div class="date-triple">
+                <input id="fm-bday" class="form-control" type="number" min="1" max="31" placeholder="Ngày">
+                <input id="fm-bmonth" class="form-control" type="number" min="1" max="12" placeholder="Tháng">
+                <input id="fm-byear" class="form-control" type="number" min="1700" max="2100" placeholder="Năm">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="fm-birthOrder">Con thứ mấy trong nhà</label>
+              <div style="display:flex; gap:10px; align-items:center">
+                <input id="fm-birthOrder" class="form-control" type="number" min="1" max="30" placeholder="VD: 1, 2, 3...">
+                <label style="display:flex; align-items:center; gap:5px; white-space:nowrap; font-weight:500">
+                  <input id="fm-isTwin" type="checkbox"> Sinh đôi
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group form-full">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer">
+                <input id="fm-isDeceased" type="checkbox"> Đã mất (tính ngày giỗ Dương lịch)
+              </label>
+            </div>
+
+            <div class="form-group" id="fm-death-group" style="display:none">
+              <label>Ngày mất / Ngày giỗ (Dương lịch)</label>
+              <div class="date-triple">
+                <input id="fm-dday" class="form-control" type="number" min="1" max="31" placeholder="Ngày">
+                <input id="fm-dmonth" class="form-control" type="number" min="1" max="12" placeholder="Tháng">
+                <input id="fm-dyear" class="form-control" type="number" min="1700" max="2100" placeholder="Năm">
+              </div>
+            </div>
+
+            <div class="form-group" id="fm-worship-group" style="display:none">
+              <label for="fm-worshipPlace">Nơi cúng giỗ</label>
+              <input id="fm-worshipPlace" class="form-control" placeholder="VD: Nhà Bác Hai, Nhà thờ họ...">
+            </div>
+
+            <div class="form-group form-full" id="fm-grave-group" style="display:none">
+              <label for="fm-graveLocation">Vị trí mộ phần</label>
+              <input id="fm-graveLocation" class="form-control" placeholder="VD: Nghĩa trang xã..., Lô A3...">
+            </div>
+
+            <div class="form-group">
+              <label for="fm-phone">Số điện thoại</label>
+              <input id="fm-phone" class="form-control" placeholder="09xx xxx xxx">
+            </div>
+            <div class="form-group">
+              <label for="fm-occupation">Nghề nghiệp</label>
+              <input id="fm-occupation" class="form-control">
+            </div>
+            <div class="form-group">
+              <label for="fm-hometown">Quê quán</label>
+              <input id="fm-hometown" class="form-control">
+            </div>
+            <div class="form-group">
+              <label for="fm-address">Nơi ở hiện tại</label>
+              <input id="fm-address" class="form-control">
+            </div>
+            <div class="form-group form-full">
+              <label for="fm-biography">Tiểu sử / Ghi chú thêm</label>
+              <textarea id="fm-biography" class="form-control" rows="2" placeholder="Những kỷ niệm, công đức hoặc ghi chú quan trọng..."></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" data-close-modal="modal-member">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu thành viên</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============== MODAL: THÊM QUAN HỆ ============== -->
+  <div id="modal-relation" class="modal-backdrop">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-rel-title">Thêm quan hệ</h3>
+        <button class="btn btn-icon btn-sm" data-close-modal="modal-relation">✕</button>
+      </div>
+      <form id="form-relation">
+        <div class="modal-body">
+          <input type="hidden" id="fr-source-id">
+          <input type="hidden" id="fr-kind">
+          <p id="fr-desc" style="margin:0 0 12px; font-size:13px; color:var(--text-muted)"></p>
+
+          <div class="form-group" style="margin-bottom:12px">
+            <label for="fr-target-id">Chọn thành viên có sẵn</label>
+            <select id="fr-target-id" class="form-control"></select>
+          </div>
+
+          <div class="form-group" id="fr-union-status-group" style="display:none; margin-bottom:12px">
+            <label for="fr-union-status">Tình trạng hôn nhân</label>
+            <select id="fr-union-status" class="form-control">
+              <option value="married">Đang kết hôn</option>
+              <option value="widowed">Góa (một người đã mất)</option>
+              <option value="divorced">Đã ly hôn</option>
+            </select>
+          </div>
+
+          <div class="form-group" id="fr-union-order-group" style="display:none; margin-bottom:12px">
+            <label for="fr-union-order">Lần kết hôn thứ mấy</label>
+            <input id="fr-union-order" class="form-control" type="number" min="1" max="10" value="1">
+          </div>
+
+          <div class="form-group" id="fr-link-type-group" style="display:none; margin-bottom:12px">
+            <label for="fr-link-type">Loại quan hệ cha mẹ – con</label>
+            <select id="fr-link-type" class="form-control">
+              <option value="biological">Con ruột</option>
+              <option value="adopted">Con nuôi</option>
+              <option value="step">Con riêng</option>
+            </select>
+          </div>
+
+          <div class="form-group" id="fr-union-pick-group" style="display:none">
+            <label for="fr-union-id">Thuộc cặp vợ/chồng (tùy chọn)</label>
+            <select id="fr-union-id" class="form-control"></select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" id="btn-rel-create-new">+ Tạo người mới</button>
+          <button type="button" class="btn" data-close-modal="modal-relation">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu quan hệ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============== MODAL: CÀI ĐẶT & TÙY CHỈNH XƯNG HÔ ============== -->
+  <div id="modal-kinship-settings" class="modal-backdrop">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 class="modal-title">Cài đặt & Tùy chỉnh Xưng Hô</h3>
+        <button class="btn btn-icon btn-sm" data-close-modal="modal-kinship-settings">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid" style="margin-bottom:14px">
+          <div class="form-group">
+            <label for="ks-region">Bộ mẫu vùng miền</label>
+            <select id="ks-region" class="form-control">
+              <option value="south">Miền Nam (Ba/Má, Bác, Chú, Cô, Cậu, Dì, Mợ, Dượng)</option>
+              <option value="north">Miền Bắc (Bố/Mẹ, anh/chị cả bố & mẹ là Bác)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="ks-cousin-rule">Quy tắc gọi Anh / Chị / Em họ</label>
+            <select id="ks-cousin-rule" class="form-control">
+              <option value="parent_rank">Theo vai vế cha mẹ (truyền thống)</option>
+              <option value="age">Theo tuổi thực (ai lớn tuổi hơn là anh/chị)</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px">
+          <span style="font-size:12.5px; color:var(--text-muted)">
+            Để trống ô nào sẽ dùng tên mặc định của vùng miền đã chọn. Gõ tên riêng (VD: <em>O, Mệ, Bọ...</em>) để ghi đè từng vai trò.
+          </span>
+          <button type="button" id="btn-reset-kinship-overrides" class="btn btn-sm edit-only">Khôi phục mặc định</button>
+        </div>
+
+        <div id="ks-roles-container"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="modal-kinship-settings">Đóng</button>
+        <button type="button" id="btn-save-kinship-settings" class="btn btn-primary edit-only">Lưu cài đặt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============== MODAL: QUẢN LÝ DỮ LIỆU & XUẤT FILE ============== -->
+  <div id="modal-data" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">Dữ liệu, Sao lưu & Xuất File</h3>
+        <button class="btn btn-icon btn-sm" data-close-modal="modal-data">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group" style="margin-bottom:16px">
+          <label for="data-family-name">Tên gia phả hiển thị</label>
+          <div style="display:flex; gap:8px">
+            <input id="data-family-name" class="form-control" placeholder="VD: Gia Phả Họ Nguyễn – Lê">
+            <button type="button" id="btn-save-family-name" class="btn btn-primary edit-only">Đổi tên</button>
+          </div>
+        </div>
+
+        <div class="data-action-grid">
+          <div class="data-action-card">
+            <h4>Xuất file sao lưu JSON</h4>
+            <p>Lưu toàn bộ thành viên, ảnh đại diện nén, quan hệ & bảng xưng hô tùy chỉnh về máy.</p>
+            <button type="button" id="btn-export-json" class="btn btn-jade btn-sm">Tải file .json</button>
+          </div>
+          <div class="data-action-card edit-only">
+            <h4>Nhập file JSON</h4>
+            <p>Khôi phục dữ liệu từ file gia phả .json đã sao lưu trước đó.</p>
+            <label class="btn btn-sm" style="cursor:pointer; text-align:center">
+              Chọn file .json
+              <input type="file" id="input-import-json" accept=".json,application/json" style="display:none">
+            </label>
+          </div>
+          <div class="data-action-card">
+            <h4>Xuất ảnh sơ đồ PNG</h4>
+            <p>Tải ảnh cây gia phả độ phân giải cao nền kem ấm để gửi Zalo hoặc lưu giữ.</p>
+            <button type="button" id="btn-export-png" class="btn btn-gold btn-sm">Tải ảnh .png</button>
+          </div>
+          <div class="data-action-card">
+            <h4>In / Lưu PDF sơ đồ</h4>
+            <p>Mở bản in khổ ngang sắc nét để lưu PDF hoặc in treo tường.</p>
+            <button type="button" id="btn-print-pdf" class="btn btn-sm">In / Lưu PDF</button>
+          </div>
+          <div class="data-action-card edit-only">
+            <h4>Khôi phục dữ liệu mẫu</h4>
+            <p>Nạp lại bộ dữ liệu mẫu 4 đời 2 bên Nội – Ngoại để tham khảo cách nhập.</p>
+            <button type="button" id="btn-restore-seed" class="btn btn-sm">Nạp dữ liệu mẫu</button>
+          </div>
+          <div class="data-action-card edit-only">
+            <h4>Bắt đầu cây trống</h4>
+            <p>Xóa dữ liệu mẫu để bạn tự nhập gia đình thật của mình từ đầu.</p>
+            <button type="button" id="btn-clear-empty" class="btn btn-danger btn-sm">Tạo cây trống</button>
+          </div>
+        </div>
+
+        <p style="margin:14px 0 0; font-size:12px; color:var(--text-soft)">
+          Mẹo chia sẻ cho người thân: khi đẩy web lên GitHub Pages hoặc Vercel, bạn thêm <code>?mode=view</code> vào cuối đường dẫn để mở sẵn chế độ Chỉ xem.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="modal-data">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Firebase v10 Compat SDK (dùng CDN, không ảnh hưởng khi chạy offline chưa cấu hình) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+  <!-- Scripts nạp theo đúng thứ tự phụ thuộc (không dùng type="module" để mở trực tiếp file:// không bị CORS) -->
+  <script src="js/schema.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/seed-data.js"></script>
+  <script src="js/anniversary.js"></script>
+  <script src="js/kinship.js"></script>
+  <script src="js/tree-layout.js"></script>
+  <script src="js/tree-renderer.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/firebase-sync.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

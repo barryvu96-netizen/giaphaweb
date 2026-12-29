@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Mọi người có link đều có thể XEM gia phả;
+    // CHỈ duy nhất tài khoản Google barryvu96@gmail.com (đã xác minh) mới được thêm/sửa/xóa.
+    match /gia_pha/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null
+                   && request.auth.token.email == 'barryvu96@gmail.com'
+                   && request.auth.token.email_verified == true;
+    }
+
+    // Khóa toàn bộ collection khác
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
