@@ -12,6 +12,8 @@
   let state = null;
   let currentTab = 'tree';
   let treeLineageFilter = 'both';
+  let treeViewMode = 'svg'; // 'svg' | 'list'
+  let listGenFilter = 'all';
   let annivLineageFilter = 'both';
   let collapsedIds = new Set();
   let selectedMemberId = null;
@@ -127,7 +129,10 @@
       if (authBtn) {
         authBtn.style.display = 'inline-flex';
         authBtn.classList.toggle('is-locked', !cloudIsAdmin);
-        $('cloud-auth-label').textContent = cloudIsAdmin ? '✓ Quản trị • Đăng xuất' : '🔒 Đăng nhập';
+        const isMobileNarrow = global.innerWidth <= 768;
+        $('cloud-auth-label').textContent = cloudIsAdmin
+          ? (isMobileNarrow ? '✓ QT' : '✓ Quản trị • Đăng xuất')
+          : (isMobileNarrow ? '🔒' : '🔒 Đăng nhập');
         authBtn.title = cloudIsAdmin
           ? 'Đang đăng nhập ' + allowedEmail + ' — bấm để đăng xuất'
           : 'Chỉ ' + allowedEmail + ' đăng nhập mới được chỉnh sửa';
@@ -140,7 +145,10 @@
       lockBtn.style.display = 'inline-flex';
       if (authBtn) authBtn.style.display = 'none';
       lockBtn.classList.toggle('is-locked', locked);
-      $('lock-label').textContent = locked ? '🔒 Chỉ xem' : '✎ Chỉnh sửa';
+      const isMobileNarrow = global.innerWidth <= 768;
+      $('lock-label').textContent = locked
+        ? (isMobileNarrow ? '🔒' : '🔒 Chỉ xem')
+        : (isMobileNarrow ? '✎' : '✎ Chỉnh sửa');
       lockBtn.title = urlLocked
         ? 'Đường dẫn này được khóa ở chế độ Chỉ xem (?mode=view)'
         : (locked ? 'Bấm để mở khóa chỉnh sửa' : 'Bấm để khóa chế độ Chỉ xem');
@@ -153,12 +161,14 @@
   // ================= TABS =================
   function switchTab(tabName) {
     currentTab = tabName;
-    document.querySelectorAll('.nav-tab').forEach((btn) => {
+    document.querySelectorAll('.nav-tab, .mobile-nav-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === tabName);
     });
     document.querySelectorAll('.tab-panel').forEach((p) => {
       p.classList.toggle('active', p.id === 'tab-' + tabName);
     });
+    const sw = $('search-wrap');
+    if (sw) sw.classList.remove('is-mobile-open');
 
     if (tabName === 'tree') {
       renderTree(false);
@@ -176,16 +186,164 @@
   function renderTree(shouldFit) {
     lastLayout = GP.treeLayout.computeLayout(state, {
       lineageFilter: treeLineageFilter,
-      collapsedIds
+      collapsedIds: treeViewMode === 'list' ? new Set() : collapsedIds
     });
+
+    const svgEl = $('tree-svg');
+    const listEl = $('tree-list-view');
+    const legendEl = $('tree-legend');
+    const zoomEl = $('zoom-controls');
+
+    if (treeViewMode === 'list') {
+      svgEl.style.display = 'none';
+      if (legendEl) legendEl.style.display = 'none';
+      if (zoomEl) zoomEl.style.display = 'none';
+      listEl.style.display = 'block';
+      renderTreeListView();
+      return;
+    }
+
+    svgEl.style.display = 'block';
+    listEl.style.display = 'none';
+    if (legendEl) legendEl.style.display = '';
+    if (zoomEl) zoomEl.style.display = '';
+
     renderer.render(lastLayout, {
       selectedId: selectedMemberId,
       kinshipPickAId,
       highlightIds: highlightPathIds
     });
     if (shouldFit) {
-      requestAnimationFrame(() => renderer.fitToScreen());
+      requestAnimationFrame(() => {
+        if (global.innerWidth <= 768 && state.settings.rootPersonId) {
+          renderer.focusMember(state.settings.rootPersonId, 0.78);
+        } else {
+          renderer.fitToScreen();
+        }
+      });
     }
+  }
+
+  function renderTreeListView() {
+    const listEl = $('tree-list-view');
+    if (!listEl || !lastLayout) return;
+
+    const fullLayout = GP.treeLayout.computeLayout(state, {
+      lineageFilter: treeLineageFilter,
+      collapsedIds: new Set()
+    });
+    const nodeMap = {};
+    const byGen = {};
+    fullLayout.nodes.forEach((n) => {
+      nodeMap[n.id] = n;
+      if (!byGen[n.gen]) byGen[n.gen] = [];
+      byGen[n.gen].push(n);
+    });
+
+    const gens = fullLayout.genLabels.map((gl) => gl.gen);
+    if (listGenFilter !== 'all' && !gens.includes(Number(listGenFilter))) {
+      listGenFilter = 'all';
+    }
+
+    const pillsHtml = '<div class="gen-pills">' +
+      '<button class="gen-pill' + (listGenFilter === 'all' ? ' active' : '') + '" data-gen-pill="all">Tất cả (' + fullLayout.nodes.length + ')</button>' +
+      fullLayout.genLabels.map((gl) => {
+        const count = (byGen[gl.gen] || []).length;
+        return '<button class="gen-pill' + (String(listGenFilter) === String(gl.gen) ? ' active' : '') + '" data-gen-pill="' + gl.gen + '">' +
+          gl.label + ' (' + count + ')</button>';
+      }).join('') +
+      '</div>';
+
+    const visibleGens = listGenFilter === 'all' ? gens : [Number(listGenFilter)];
+    let bodyHtml = '';
+
+    visibleGens.forEach((g) => {
+      const nodesInGen = (byGen[g] || []).slice().sort((a, b) => a.x - b.x);
+      if (nodesInGen.length === 0) return;
+      bodyHtml += '<div class="list-gen-heading"><span>Đời ' + (g + 1) + '</span><span style="font-size:12px;color:var(--text-soft);font-family:inherit">' + nodesInGen.length + ' người</span></div>';
+
+      const shownInHead = new Set();
+      nodesInGen.forEach((n) => {
+        if (shownInHead.has(n.id)) return;
+        const m = n.member;
+        // Tìm vợ/chồng cùng thế hệ để gom chung 1 thẻ gia đình
+        const spouseIds = [];
+        state.unions.forEach((u) => {
+          if (u.partner1Id === m.id && nodeMap[u.partner2Id] && nodeMap[u.partner2Id].gen === g) {
+            spouseIds.push({ id: u.partner2Id, status: u.status });
+          } else if (u.partner2Id === m.id && nodeMap[u.partner1Id] && nodeMap[u.partner1Id].gen === g) {
+            spouseIds.push({ id: u.partner1Id, status: u.status });
+          }
+        });
+        // Nếu người này là inlaw và có bạn đời huyết thống chưa vẽ, nhường cho bạn đời huyết thống làm đầu thẻ
+        if (m.lineage === 'inlaw' && spouseIds.some((sp) => nodeMap[sp.id].member.lineage !== 'inlaw' && !shownInHead.has(sp.id))) {
+          return;
+        }
+        shownInHead.add(m.id);
+        spouseIds.forEach((sp) => shownInHead.add(sp.id));
+
+        const parentGroup = [m.id, ...spouseIds.map((sp) => sp.id)];
+        const childIdSet = new Set();
+        state.parentLinks.forEach((p) => {
+          if (parentGroup.includes(p.parentId) && nodeMap[p.childId]) childIdSet.add(p.childId);
+        });
+        const children = Array.from(childIdSet)
+          .map((cid) => nodeMap[cid].member)
+          .sort((a, b) => (a.birthOrder || 99) - (b.birthOrder || 99) || a.fullName.localeCompare(b.fullName, 'vi'));
+
+        const memberRowHtml = (mem, extraTag) => {
+          const life = S.formatLifespan(mem);
+          return '<div class="family-member-row" data-list-member="' + mem.id + '">' +
+            renderAvatarHtml(mem, 'avatar-sm') +
+            '<div class="family-member-info">' +
+            '<div class="family-member-name">' + (mem.isDeceased ? '✦ ' : '') + S.escapeHtml(mem.fullName) + (mem.nickname ? ' <span style="font-weight:500;color:var(--text-soft)">(' + S.escapeHtml(mem.nickname) + ')</span>' : '') + '</div>' +
+            '<div class="family-member-meta">' + lineageBadgeHtml(mem.lineage) +
+            (extraTag ? '<span>' + S.escapeHtml(extraTag) + '</span>' : '') +
+            (life ? '<span>' + S.escapeHtml(life) + '</span>' : '') +
+            '</div></div>' +
+            '<span style="color:var(--text-soft);font-size:16px">›</span></div>';
+        };
+
+        bodyHtml += '<div class="family-list-card"><div class="family-head">' +
+          memberRowHtml(m, children.length > 0 ? children.length + ' con' : '') +
+          spouseIds.map((sp) => {
+            const sm = getMember(sp.id);
+            if (!sm) return '';
+            const tag = sp.status === 'divorced' ? 'Đã ly hôn' : (sp.status === 'widowed' ? 'Vợ/Chồng (góa)' : 'Vợ/Chồng');
+            return memberRowHtml(sm, tag);
+          }).join('') +
+          '</div>';
+
+        if (children.length > 0) {
+          bodyHtml += '<div class="family-children">' +
+            children.map((ch, idx) => {
+              const ord = ch.birthOrder ? 'Con ' + ch.birthOrder : 'Con ' + (idx + 1);
+              const life = S.formatLifespan(ch);
+              return '<div class="family-child-row" data-list-member="' + ch.id + '">' +
+                '<span class="child-order-pill">' + ord + '</span>' +
+                renderAvatarHtml(ch, 'avatar-sm') +
+                '<div class="family-member-info">' +
+                '<div class="family-member-name" style="font-size:13.5px">' + (ch.isDeceased ? '✦ ' : '') + S.escapeHtml(ch.fullName) + '</div>' +
+                '<div class="family-member-meta">' + (ch.gender === 'female' ? 'Nữ' : 'Nam') + (life ? ' • ' + S.escapeHtml(life) : '') + '</div>' +
+                '</div><span style="color:var(--text-soft)">›</span></div>';
+            }).join('') +
+            '</div>';
+        }
+        bodyHtml += '</div>';
+      });
+    });
+
+    listEl.innerHTML = pillsHtml + (bodyHtml || '<p style="color:var(--text-soft);text-align:center;padding:24px 0">Không có thành viên nào theo bộ lọc này.</p>');
+
+    listEl.querySelectorAll('[data-gen-pill]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        listGenFilter = btn.dataset.genPill;
+        renderTreeListView();
+      });
+    });
+    listEl.querySelectorAll('[data-list-member]').forEach((row) => {
+      row.addEventListener('click', () => handleNodeClick(row.dataset.listMember));
+    });
   }
 
   function handleNodeClick(memberId) {
@@ -1079,18 +1237,42 @@
       }
     });
 
-    // Navigation tabs
-    document.querySelectorAll('.nav-tab').forEach((btn) => {
+    // Navigation tabs (desktop + mobile bottom nav)
+    document.querySelectorAll('.nav-tab, .mobile-nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
+    // Mobile search toggle
+    const mobileSearchBtn = $('btn-mobile-search');
+    if (mobileSearchBtn) {
+      mobileSearchBtn.addEventListener('click', () => {
+        const sw = $('search-wrap');
+        if (!sw) return;
+        const willOpen = !sw.classList.contains('is-mobile-open');
+        sw.classList.toggle('is-mobile-open', willOpen);
+        if (willOpen) {
+          setTimeout(() => $('global-search').focus(), 60);
+        }
+      });
+    }
+
     // Lineage filters on Tree
-    document.querySelectorAll('#tab-tree .seg-btn').forEach((btn) => {
+    document.querySelectorAll('#tree-lineage-filter .seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('#tab-tree .seg-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('#tree-lineage-filter .seg-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         treeLineageFilter = btn.dataset.lineage;
         renderTree(true);
+      });
+    });
+
+    // View mode toggle on Tree (Sơ đồ SVG | Danh sách theo Đời)
+    document.querySelectorAll('#tree-view-mode .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#tree-view-mode .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        treeViewMode = btn.dataset.view;
+        renderTree(treeViewMode === 'svg');
       });
     });
 
@@ -1379,7 +1561,14 @@
     }
 
     window.addEventListener('resize', () => {
-      if (currentTab === 'tree' && lastLayout) renderer.fitToScreen();
+      updateHeaderAndLock();
+      if (currentTab === 'tree' && treeViewMode === 'svg' && lastLayout) {
+        if (global.innerWidth <= 768 && state.settings.rootPersonId) {
+          renderer.focusMember(state.settings.rootPersonId, 0.78);
+        } else {
+          renderer.fitToScreen();
+        }
+      }
     });
   }
 

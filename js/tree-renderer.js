@@ -65,7 +65,27 @@
       return { x: e.clientX, y: e.clientY };
     };
 
+    const getPinch = (touches) => {
+      const dx = touches[0].clientX - touches[1].clientX;
+      const dy = touches[0].clientY - touches[1].clientY;
+      return {
+        dist: Math.hypot(dx, dy),
+        mx: (touches[0].clientX + touches[1].clientX) / 2,
+        my: (touches[0].clientY + touches[1].clientY) / 2
+      };
+    };
+
+    this.pinchState = null;
+
     const onDown = (e) => {
+      if (e.touches && e.touches.length === 2) {
+        const p = getPinch(e.touches);
+        this.isPanning = false;
+        this.panStart = null;
+        this.movedDistance = 999;
+        this.pinchState = { dist: p.dist, scale: this.scale };
+        return;
+      }
       // Bỏ qua nếu bấm vào nút collapse
       if (e.target && e.target.closest && e.target.closest('.node-collapse-btn')) return;
       if (e.type === 'mousedown' && e.button !== 0) return;
@@ -77,6 +97,19 @@
     };
 
     const onMove = (e) => {
+      if (e.touches && e.touches.length === 2 && this.pinchState) {
+        const p = getPinch(e.touches);
+        if (this.pinchState.dist > 10) {
+          const rect = svg.getBoundingClientRect();
+          const cx = p.mx - rect.left;
+          const cy = p.my - rect.top;
+          const nextScale = this.pinchState.scale * (p.dist / this.pinchState.dist);
+          this.zoomAt(cx, cy, nextScale);
+        }
+        this.movedDistance = 999;
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
       if (!this.isPanning || !this.panStart) return;
       const pt = getPoint(e);
       const dx = pt.x - this.panStart.x;
@@ -88,7 +121,10 @@
       if (e.cancelable) e.preventDefault();
     };
 
-    const onUp = () => {
+    const onUp = (e) => {
+      if (e && e.touches && e.touches.length < 2) {
+        this.pinchState = null;
+      }
       if (!this.isPanning) return;
       this.isPanning = false;
       this.panStart = null;
@@ -146,14 +182,15 @@
     this._applyTransform();
   };
 
-  TreeRenderer.prototype.focusMember = function (memberId) {
+  TreeRenderer.prototype.focusMember = function (memberId, targetScale) {
     if (!this.layout) return;
     const node = this.layout.nodes.find((n) => n.id === memberId);
     if (!node) return;
     const rect = this.svg.getBoundingClientRect();
     const cw = rect.width || 900;
     const ch = rect.height || 580;
-    this.scale = Math.max(this.scale, 0.92);
+    const defaultMin = cw <= 768 ? 0.78 : 0.92;
+    this.scale = typeof targetScale === 'number' ? targetScale : Math.max(this.scale, defaultMin);
     const nx = node.x + node.width / 2;
     const ny = node.y + node.height / 2;
     this.tx = cw / 2 - nx * this.scale;

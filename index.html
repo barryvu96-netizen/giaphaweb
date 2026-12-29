@@ -29,7 +29,8 @@
     </nav>
 
     <div class="topbar-actions">
-      <div class="search-wrap">
+      <button id="btn-mobile-search" class="btn btn-icon mobile-search-btn" title="Tìm thành viên" aria-label="Tìm thành viên">⌕</button>
+      <div class="search-wrap" id="search-wrap">
         <span class="search-icon">⌕</span>
         <input id="global-search" class="search-input" type="search" placeholder="Tìm thành viên..." autocomplete="off">
         <div id="search-dropdown" class="search-dropdown"></div>
@@ -44,11 +45,11 @@
       </button>
 
       <button id="btn-open-kinship-settings" class="btn" title="Tùy chỉnh xưng hô Bắc/Nam">
-        Xưng hô
+        <span class="hide-xs">Xưng hô</span><span class="show-xs" aria-hidden="true">⇄</span>
       </button>
 
       <button id="btn-open-data" class="btn btn-gold" title="Xuất/Nhập JSON, PNG, PDF">
-        Dữ liệu
+        <span class="hide-xs">Dữ liệu</span><span class="show-xs" aria-hidden="true">⋯</span>
       </button>
     </div>
   </header>
@@ -62,20 +63,26 @@
 
     <!-- TAB 1: SƠ ĐỒ CÂY -->
     <section id="tab-tree" class="tab-panel active">
-      <div class="tree-workspace">
-        <div class="tree-toolbar">
-          <div class="segmented" role="group" aria-label="Lọc nhánh gia phả">
-            <button class="seg-btn active" data-lineage="both">Cả 2 bên</button>
-            <button class="seg-btn" data-lineage="paternal">Bên Nội</button>
-            <button class="seg-btn" data-lineage="maternal">Bên Ngoại</button>
+      <div class="tree-workspace" id="tree-workspace">
+        <div class="tree-toolbar" id="tree-toolbar">
+          <div class="toolbar-left">
+            <div class="segmented" role="group" aria-label="Lọc nhánh gia phả" id="tree-lineage-filter">
+              <button class="seg-btn active" data-lineage="both">Cả 2 bên</button>
+              <button class="seg-btn" data-lineage="paternal">Bên Nội</button>
+              <button class="seg-btn" data-lineage="maternal">Bên Ngoại</button>
+            </div>
+            <div class="segmented" role="group" aria-label="Chế độ hiển thị" id="tree-view-mode">
+              <button class="seg-btn active" data-view="svg">Sơ đồ</button>
+              <button class="seg-btn" data-view="list">Danh sách</button>
+            </div>
           </div>
 
           <div class="toolbar-right">
-            <button id="btn-start-quick-kinship" class="btn btn-gold" title="Chọn 2 người trực tiếp trên cây để biết xưng hô">
-              ⇄ So sánh xưng hô
+            <button id="btn-start-quick-kinship" class="btn btn-gold btn-sm" title="Chọn 2 người trực tiếp trên cây để biết xưng hô">
+              ⇄ Xưng hô
             </button>
             <button id="btn-expand-all" class="btn btn-sm" title="Mở rộng toàn bộ nhánh">Mở hết</button>
-            <button id="btn-add-member" class="btn btn-primary edit-only">+ Thêm thành viên</button>
+            <button id="btn-add-member" class="btn btn-primary btn-sm edit-only">+ Thêm</button>
           </div>
         </div>
 
@@ -85,6 +92,8 @@
         </div>
 
         <svg id="tree-svg" class="tree-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+
+        <div id="tree-list-view" class="tree-list-view" style="display:none"></div>
 
         <div id="kinship-float-card" class="kinship-float-card"></div>
 
@@ -97,7 +106,7 @@
           <span>--- Ly hôn / Con nuôi</span>
         </div>
 
-        <div class="zoom-controls">
+        <div class="zoom-controls" id="zoom-controls">
           <button id="btn-zoom-out" class="btn btn-icon" title="Thu nhỏ">−</button>
           <button id="btn-zoom-fit" class="btn btn-sm" title="Vừa màn hình">Vừa khung</button>
           <button id="btn-zoom-root" class="btn btn-sm" title="Về người gốc">Về gốc</button>
@@ -493,6 +502,26 @@
   </div>
 
   <div id="toast-container" class="toast-container"></div>
+
+  <!-- Thanh điều hướng đáy cho Mobile -->
+  <nav class="mobile-bottom-nav" aria-label="Điều hướng di động">
+    <button class="mobile-nav-btn active" data-tab="tree">
+      <span class="mnav-ico" aria-hidden="true">⌘</span>
+      <span>Sơ đồ</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="anniversaries">
+      <span class="mnav-ico" aria-hidden="true">◷</span>
+      <span>Ngày giỗ</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="kinship">
+      <span class="mnav-ico" aria-hidden="true">⇄</span>
+      <span>Xưng hô</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="stats">
+      <span class="mnav-ico" aria-hidden="true">▤</span>
+      <span>Thống kê</span>
+    </button>
+  </nav>
 
   <!-- Firebase v10 Compat SDK (dùng CDN, không ảnh hưởng khi chạy offline chưa cấu hình) -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
