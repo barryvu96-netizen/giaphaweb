@@ -3,11 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>Gia Phả Nội – Ngoại</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=3">
 </head>
 <body>
 
@@ -231,8 +234,8 @@
           <div class="avatar-upload-row" style="margin-bottom:14px">
             <div id="fm-avatar-preview" class="avatar-lg" style="width:60px;height:60px">?</div>
             <div style="flex:1; min-width:0">
-              <div style="font-weight:600; font-size:13px">Ảnh chân dung (tự nén nhẹ)</div>
-              <div style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px">Ảnh được thu gọn 160×160px để lưu gọn trong file JSON.</div>
+              <div style="font-weight:600; font-size:13px">Ảnh chân dung (cắt tròn như Facebook/Zalo)</div>
+              <div id="fm-avatar-hint" style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px">Ảnh cắt tròn 160×160px để lưu gọn trong file JSON.</div>
               <div style="display:flex; gap:8px; flex-wrap:wrap">
                 <label class="btn btn-sm" style="cursor:pointer">
                   Chọn ảnh...
@@ -501,6 +504,57 @@
     </div>
   </div>
 
+  <!-- ============== MODAL: XEM ẢNH PHÓNG TO & ĐỔI ẢNH NHANH ============== -->
+  <div id="modal-photo-lightbox" class="modal-backdrop" style="z-index:90">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 class="modal-title" id="lightbox-name">Ảnh đại diện</h3>
+        <button class="btn btn-icon btn-sm" data-close-modal="modal-photo-lightbox">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="lightbox-stage" id="lightbox-stage"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="modal-photo-lightbox">Đóng</button>
+        <label class="btn btn-primary edit-only" style="cursor:pointer">
+          Đổi ảnh nhanh
+          <input type="file" id="lightbox-avatar-file" accept="image/*" style="display:none">
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============== MODAL: CẮT & CHỌN VÙNG ẢNH TRÒN ============== -->
+  <div id="modal-avatar-cropper" class="modal-backdrop" style="z-index:95">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 class="modal-title">Căn chỉnh ảnh chân dung</h3>
+        <button type="button" class="btn btn-icon btn-sm" data-cropper-cancel>✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="cropper-stage">
+          <canvas id="cropper-canvas" class="cropper-canvas"></canvas>
+          <div style="font-size:12px; color:var(--text-muted); text-align:center">
+            Kéo để di chuyển khuôn mặt • Chụm 2 ngón hoặc kéo thanh trượt để phóng to
+          </div>
+          <div class="cropper-controls">
+            <div class="cropper-zoom-row">
+              <span style="font-size:12px; color:var(--text-soft)">−</span>
+              <input type="range" id="cropper-zoom" min="1" max="3.5" step="0.02" value="1">
+              <span style="font-size:12px; color:var(--text-soft)">+</span>
+              <strong id="cropper-zoom-val" style="min-width:42px; text-align:right; font-size:12px">100%</strong>
+            </div>
+            <button type="button" id="cropper-rotate" class="btn btn-sm">↻ Xoay 90°</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-cropper-cancel>Hủy</button>
+        <button type="button" id="cropper-confirm" class="btn btn-primary">Cắt & Dùng ảnh này</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-container" class="toast-container"></div>
 
   <!-- Thanh điều hướng đáy cho Mobile -->
@@ -529,16 +583,17 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
   <!-- Scripts nạp theo đúng thứ tự phụ thuộc (không dùng type="module" để mở trực tiếp file:// không bị CORS) -->
-  <script src="js/schema.js"></script>
-  <script src="js/storage.js"></script>
-  <script src="js/seed-data.js"></script>
-  <script src="js/anniversary.js"></script>
-  <script src="js/kinship.js"></script>
-  <script src="js/tree-layout.js"></script>
-  <script src="js/tree-renderer.js"></script>
-  <script src="js/export.js"></script>
-  <script src="js/firebase-config.js"></script>
-  <script src="js/firebase-sync.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/schema.js?v=3"></script>
+  <script src="js/storage.js?v=3"></script>
+  <script src="js/seed-data.js?v=3"></script>
+  <script src="js/anniversary.js?v=3"></script>
+  <script src="js/kinship.js?v=3"></script>
+  <script src="js/tree-layout.js?v=3"></script>
+  <script src="js/tree-renderer.js?v=3"></script>
+  <script src="js/export.js?v=3"></script>
+  <script src="js/firebase-config.js?v=3"></script>
+  <script src="js/firebase-sync.js?v=3"></script>
+  <script src="js/avatar-cropper.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
 </body>
 </html>

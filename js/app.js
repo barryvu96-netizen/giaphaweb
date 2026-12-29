@@ -460,7 +460,9 @@
     selectedMemberId = memberId;
 
     $('drawer-person-head').innerHTML =
+      '<div id="dr-avatar-trigger" style="cursor:pointer;flex-shrink:0" title="Bấm để xem ảnh lớn / Đổi ảnh">' +
       renderAvatarHtml(m, 'avatar-lg') +
+      '</div>' +
       '<div style="min-width:0">' +
       '<div class="serif" style="font-size:18px;font-weight:700;color:var(--text);line-height:1.25">' + S.escapeHtml(m.fullName) + '</div>' +
       (m.nickname ? '<div style="font-size:12.5px;color:var(--text-muted);margin-top:1px">' + S.escapeHtml(m.nickname) + '</div>' : '') +
@@ -565,6 +567,10 @@
         }).join('')) +
       '</div></div>';
 
+    // Bind avatar lightbox click
+    const avTrig = $('dr-avatar-trigger');
+    if (avTrig) avTrig.onclick = () => openPhotoLightbox(m.id);
+
     // Bind events
     $('dr-btn-kinship').onclick = () => startQuickKinship(m.id);
     $('dr-btn-set-root').onclick = () => {
@@ -652,10 +658,59 @@
     }
   }
 
+  const VIEW_MODE_KEY = 'gia_pha_view_mode_v1';
+  let lightboxMemberId = null;
+
+  async function processAvatarFile(file, memberName) {
+    const useDrive = GP.storage.isDriveUploadConfigured && GP.storage.isDriveUploadConfigured();
+    const cropped = GP.avatarCropper
+      ? await GP.avatarCropper.open(file, {
+          outputSize: useDrive ? 400 : 160,
+          quality: useDrive ? 0.84 : 0.72
+        })
+      : await GP.storage.compressImageFile(file, useDrive ? 400 : 160, useDrive ? 0.84 : 0.72);
+    if (!cropped) return null; // người dùng bấm Hủy cắt ảnh
+
+    if (useDrive) {
+      showToast('Đang tải ảnh lên Google Drive...');
+      const driveUrl = await GP.storage.uploadImageToDrive(cropped, memberName || 'thanh_vien');
+      showToast('Đã lưu ảnh lên Google Drive!', 'success');
+      return driveUrl;
+    }
+    showToast('Đã cắt ảnh chân dung.', 'success');
+    return cropped;
+  }
+
+  function openPhotoLightbox(memberId) {
+    const m = getMember(memberId);
+    if (!m) return;
+    lightboxMemberId = memberId;
+    $('lightbox-name').textContent = m.fullName;
+    const stage = $('lightbox-stage');
+    if (m.avatar) {
+      stage.innerHTML = '<img class="lightbox-img" src="' + S.escapeHtml(m.avatar) + '" alt="' + S.escapeHtml(m.fullName) + '">';
+    } else {
+      const bg = m.gender === 'female' ? '#F3DFDA' : '#DCE6E1';
+      const fg = m.gender === 'female' ? '#8E3B3B' : '#2E594A';
+      stage.innerHTML = '<div class="lightbox-initials" style="background:' + bg + ';color:' + fg + '">' + S.escapeHtml(S.getInitials(m.fullName)) + '</div>' +
+        '<div style="font-size:12.5px;color:var(--text-soft)">Chưa có ảnh chân dung</div>';
+    }
+    const lbInput = $('lightbox-avatar-file');
+    if (lbInput) lbInput.value = '';
+    openModal('modal-photo-lightbox');
+  }
+
   function openMemberModal(memberId, presetDefaults) {
     if (isViewOnly()) return;
     const m = memberId ? getMember(memberId) : null;
     $('modal-member-title').textContent = m ? 'Chỉnh sửa hồ sơ' : 'Thêm thành viên mới';
+    const hintEl = $('fm-avatar-hint');
+    if (hintEl) {
+      const useDrive = GP.storage.isDriveUploadConfigured && GP.storage.isDriveUploadConfigured();
+      hintEl.textContent = useDrive
+        ? 'Ảnh cắt tròn 400×400px, tự lưu lên Google Drive.'
+        : 'Ảnh cắt tròn 160×160px, lưu gọn trong file JSON.';
+    }
     $('fm-id').value = m ? m.id : '';
     $('fm-fullName').value = m ? m.fullName : '';
     $('fm-nickname').value = m ? m.nickname : '';
@@ -1218,6 +1273,21 @@
     state = loaded || GP.seed.createSeedData();
     if (!loaded) GP.storage.saveState(state);
 
+    // Tự nhớ chế độ xem (Sơ đồ / Danh sách) riêng theo từng thiết bị
+    try {
+      const savedMode = global.localStorage.getItem(VIEW_MODE_KEY);
+      if (savedMode === 'svg' || savedMode === 'list') {
+        treeViewMode = savedMode;
+      } else {
+        treeViewMode = global.innerWidth <= 768 ? 'list' : 'svg';
+      }
+    } catch (err) {
+      treeViewMode = global.innerWidth <= 768 ? 'list' : 'svg';
+    }
+    document.querySelectorAll('#tree-view-mode .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.view === treeViewMode);
+    });
+
     renderer = new GP.TreeRenderer($('tree-svg'), {
       onNodeClick: handleNodeClick,
       onToggleCollapse: (id) => {
@@ -1272,6 +1342,7 @@
         document.querySelectorAll('#tree-view-mode .seg-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         treeViewMode = btn.dataset.view;
+        try { global.localStorage.setItem(VIEW_MODE_KEY, treeViewMode); } catch (err) {}
         renderTree(treeViewMode === 'svg');
       });
     });
@@ -1337,24 +1408,39 @@
     $('fm-fullName').addEventListener('input', () => updateAvatarPreview(pendingAvatarDataUrl, $('fm-fullName').value, $('fm-gender').value));
     $('fm-avatar-file').addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
+      e.target.value = '';
       if (!file) return;
       try {
-        if (GP.storage.isDriveUploadConfigured && GP.storage.isDriveUploadConfigured()) {
-          const hdDataUrl = await GP.storage.compressImageFile(file, 400, 0.82);
-          showToast('Đang tải ảnh lên Google Drive...');
-          const driveUrl = await GP.storage.uploadImageToDrive(hdDataUrl, $('fm-fullName').value || 'thanh_vien');
-          pendingAvatarDataUrl = driveUrl;
+        const resultUrl = await processAvatarFile(file, $('fm-fullName').value || 'thanh_vien');
+        if (resultUrl) {
+          pendingAvatarDataUrl = resultUrl;
           updateAvatarPreview(pendingAvatarDataUrl, $('fm-fullName').value, $('fm-gender').value);
-          showToast('Đã lưu ảnh lên Google Drive!', 'success');
-        } else {
-          pendingAvatarDataUrl = await GP.storage.compressImageFile(file, 160, 0.72);
-          updateAvatarPreview(pendingAvatarDataUrl, $('fm-fullName').value, $('fm-gender').value);
-          showToast('Đã nén ảnh chân dung.', 'success');
         }
       } catch (err) {
         showToast(err.message, 'error');
       }
     });
+    const lbAvatarInput = $('lightbox-avatar-file');
+    if (lbAvatarInput) {
+      lbAvatarInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file || !lightboxMemberId || isViewOnly()) return;
+        const m = getMember(lightboxMemberId);
+        if (!m) return;
+        try {
+          const resultUrl = await processAvatarFile(file, m.fullName);
+          if (!resultUrl) return;
+          m.avatar = resultUrl;
+          persist();
+          openPhotoLightbox(m.id);
+          openProfileDrawer(m.id);
+          refreshActiveTab();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
     $('fm-avatar-clear').addEventListener('click', () => {
       pendingAvatarDataUrl = '';
       $('fm-avatar-file').value = '';

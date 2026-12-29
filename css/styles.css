@@ -1181,6 +1181,14 @@ body.is-view-only .tree-workspace {
   max-width: 460px;
 }
 
+.modal > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .modal-header {
   padding: 15px 20px;
   border-bottom: 1px solid var(--border);
@@ -1188,6 +1196,7 @@ body.is-view-only .tree-workspace {
   align-items: center;
   justify-content: space-between;
   background: #FBF6EE;
+  flex-shrink: 0;
 }
 
 .modal-title {
@@ -1202,6 +1211,8 @@ body.is-view-only .tree-workspace {
   padding: 18px 20px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
 }
 
 .modal-footer {
@@ -1212,6 +1223,82 @@ body.is-view-only .tree-workspace {
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* ================= AVATAR CROPPER & LIGHTBOX ================= */
+.cropper-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.cropper-canvas {
+  width: 280px;
+  height: 280px;
+  max-width: 100%;
+  border-radius: 14px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  box-shadow: var(--shadow-md);
+  background: #1E1815;
+}
+
+.cropper-canvas:active {
+  cursor: grabbing;
+}
+
+.cropper-controls {
+  width: 100%;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cropper-zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cropper-zoom-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--paternal);
+}
+
+.lightbox-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.lightbox-img {
+  width: 280px;
+  height: 280px;
+  max-width: 100%;
+  border-radius: 16px;
+  object-fit: cover;
+  border: 2px solid var(--gold);
+  box-shadow: var(--shadow-md);
+  background: var(--bg-subtle);
+}
+
+.lightbox-initials {
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Noto Serif", Georgia, serif;
+  font-size: 64px;
+  font-weight: 700;
+  border: 3px solid var(--gold);
 }
 
 .form-grid {
