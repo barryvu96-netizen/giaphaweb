@@ -794,7 +794,7 @@
       if (pendingRelationCreateNew) {
         const pr = pendingRelationCreateNew;
         pendingRelationCreateNew = null;
-        applyRelation(pr.sourceId, data.id, pr.kind, pr.unionStatus, pr.unionOrder, pr.linkType, pr.unionId);
+        applyRelation(pr.sourceId, data.id, pr.kind, pr.unionStatus, pr.unionOrder, pr.linkType, pr.unionId, pr.autoLinkCo !== false);
       }
       showToast('Đã thêm thành viên ' + data.fullName + '.', 'success');
     }
@@ -830,6 +830,88 @@
   }
 
   // ================= RELATION MODAL =================
+  let relationCandidatesAll = [];
+
+  function getSingleParentChildren(parentId) {
+    const childLinks = state.parentLinks.filter((p) => p.parentId === parentId);
+    return childLinks
+      .map((l) => l.childId)
+      .filter((cid, idx, arr) => arr.indexOf(cid) === idx)
+      .filter((cid) => state.parentLinks.filter((p) => p.childId === cid).length <= 1)
+      .map((cid) => getMember(cid))
+      .filter(Boolean);
+  }
+
+  function updateRelationSmartBox() {
+    const sourceId = $('fr-source-id').value;
+    const kind = $('fr-kind').value;
+    const targetId = $('fr-target-id').value;
+    const box = $('fr-smart-box');
+    const chk = $('fr-smart-auto');
+    const lbl = $('fr-smart-label');
+    if (!box || !chk || !lbl) return;
+
+    const src = getMember(sourceId);
+    if (!src) { box.style.display = 'none'; return; }
+
+    if (kind === 'spouse') {
+      const soloKids = getSingleParentChildren(sourceId);
+      if (soloKids.length > 0) {
+        const names = soloKids.map((k) => k.fullName).join(', ');
+        lbl.innerHTML = 'Tự động nhận làm cha/mẹ chung của <strong>' + soloKids.length + ' con hiện có</strong> của ' +
+          S.escapeHtml(src.fullName) + ' (' + S.escapeHtml(names) + ')';
+        chk.checked = true;
+        box.style.display = 'block';
+        return;
+      }
+    } else if (kind === 'parent' && targetId) {
+      const activeUnion = state.unions.find((u) =>
+        (u.partner1Id === targetId || u.partner2Id === targetId) &&
+        (u.status === 'married' || u.status === 'widowed')
+      );
+      if (activeUnion) {
+        const coId = activeUnion.partner1Id === targetId ? activeUnion.partner2Id : activeUnion.partner1Id;
+        const alreadyLinked = state.parentLinks.some((p) => p.parentId === coId && p.childId === sourceId);
+        const coMember = getMember(coId);
+        if (coMember && !alreadyLinked) {
+          lbl.innerHTML = 'Tự động thêm luôn vợ/chồng (<strong>' + S.escapeHtml(coMember.fullName) + '</strong>) làm cha/mẹ còn lại của ' + S.escapeHtml(src.fullName);
+          chk.checked = true;
+          box.style.display = 'block';
+          return;
+        }
+      }
+    }
+
+    box.style.display = 'none';
+  }
+
+  function renderRelationTargetOptions(query) {
+    const select = $('fr-target-id');
+    const countEl = $('fr-search-count');
+    const prevVal = select.value;
+    const q = S.normalizeSearch(query || '');
+    const filtered = q
+      ? relationCandidatesAll.filter((m) =>
+          S.normalizeSearch(m.fullName).includes(q) ||
+          S.normalizeSearch(m.nickname).includes(q) ||
+          (m.birthDate.year && String(m.birthDate.year).includes(q))
+        )
+      : relationCandidatesAll;
+
+    if (filtered.length === 0) {
+      select.innerHTML = '<option value="">— Không tìm thấy ai khớp —</option>';
+    } else {
+      select.innerHTML = filtered
+        .map((m) => '<option value="' + m.id + '">' + S.escapeHtml(m.fullName) + (m.nickname ? ' (' + S.escapeHtml(m.nickname) + ')' : '') + (m.birthDate.year ? ' — ' + m.birthDate.year : '') + '</option>')
+        .join('');
+      if (filtered.some((m) => m.id === prevVal)) select.value = prevVal;
+    }
+    if (countEl) {
+      countEl.textContent = q ? ('Tìm thấy ' + filtered.length + ' / ' + relationCandidatesAll.length + ' người') : ('Có ' + relationCandidatesAll.length + ' thành viên để chọn');
+    }
+    updateRelationSmartBox();
+  }
+
   function openRelationModal(sourceId, kind) {
     if (isViewOnly()) return;
     const src = getMember(sourceId);
@@ -844,20 +926,19 @@
       child: 'Thêm Con cho ' + src.fullName
     };
     const descs = {
-      parent: 'Chọn cha/mẹ từ danh sách có sẵn hoặc tạo người mới.',
-      spouse: 'Hỗ trợ kết hôn nhiều lần, góa hoặc ly hôn.',
-      child: 'Hỗ trợ con ruột, con nuôi hoặc con riêng.'
+      parent: 'Gõ tên tìm nhanh hoặc tạo mới — tự động nối cả cặp cha/mẹ nếu có.',
+      spouse: 'Hỗ trợ kết hôn nhiều lần, góa hoặc ly hôn — tự động nhận chung con hiện có.',
+      child: 'Tự động chọn cặp vợ/chồng hiện tại để nối cả cha lẫn mẹ.'
     };
     $('modal-rel-title').textContent = titles[kind];
     $('fr-desc').textContent = descs[kind];
 
-    const select = $('fr-target-id');
-    const candidates = state.members
+    relationCandidatesAll = state.members
       .filter((m) => m.id !== sourceId)
       .sort((a, b) => a.fullName.localeCompare(b.fullName, 'vi'));
-    select.innerHTML = candidates
-      .map((m) => '<option value="' + m.id + '">' + S.escapeHtml(m.fullName) + (m.birthDate.year ? ' (' + m.birthDate.year + ')' : '') + '</option>')
-      .join('');
+    const srch = $('fr-search');
+    if (srch) srch.value = '';
+    renderRelationTargetOptions('');
 
     $('fr-union-status-group').style.display = kind === 'spouse' ? 'flex' : 'none';
     $('fr-union-order-group').style.display = kind === 'spouse' ? 'flex' : 'none';
@@ -865,45 +946,95 @@
     $('fr-union-pick-group').style.display = kind === 'child' ? 'flex' : 'none';
 
     if (kind === 'child') {
-      const myUnions = state.unions.filter((u) => u.partner1Id === sourceId || u.partner2Id === sourceId);
+      const myUnions = state.unions
+        .filter((u) => u.partner1Id === sourceId || u.partner2Id === sourceId)
+        .sort((a, b) => {
+          const rank = (s) => (s === 'married' ? 0 : (s === 'widowed' ? 1 : 2));
+          return rank(a.status) - rank(b.status);
+        });
       const uSel = $('fr-union-id');
       uSel.innerHTML = '<option value="">— Không chọn cặp vợ/chồng —</option>' +
         myUnions.map((u) => {
           const sp = getMember(u.partner1Id === sourceId ? u.partner2Id : u.partner1Id);
           return '<option value="' + u.id + '">' + S.escapeHtml(src.fullName + ' & ' + (sp ? sp.fullName : '?')) + '</option>';
         }).join('');
+      // Tự động chọn cặp vợ/chồng chính để 1 chạm nối cả cha lẫn mẹ
+      if (myUnions.length > 0) uSel.value = myUnions[0].id;
     }
     if (kind === 'spouse') {
       const existingCount = state.unions.filter((u) => u.partner1Id === sourceId || u.partner2Id === sourceId).length;
       $('fr-union-order').value = String(existingCount + 1);
     }
 
+    updateRelationSmartBox();
     openModal('modal-relation');
   }
 
-  function applyRelation(sourceId, targetId, kind, unionStatus, unionOrder, linkType, unionId) {
+  function applyRelation(sourceId, targetId, kind, unionStatus, unionOrder, linkType, unionId, autoLinkCo) {
     if (!sourceId || !targetId || sourceId === targetId) return;
+    const shouldAutoLink = autoLinkCo !== false;
+
     if (kind === 'spouse') {
-      const dup = state.unions.some((u) =>
+      let union = state.unions.find((u) =>
         (u.partner1Id === sourceId && u.partner2Id === targetId) ||
         (u.partner1Id === targetId && u.partner2Id === sourceId)
       );
-      if (!dup) {
-        state.unions.push(S.createUnion({
+      if (!union) {
+        union = S.createUnion({
           partner1Id: sourceId,
           partner2Id: targetId,
           status: unionStatus || 'married',
           order: parseInt(unionOrder, 10) || 1
-        }));
+        });
+        state.unions.push(union);
+      }
+      // Tự động nhận làm cha/mẹ chung của các con hiện có chưa có cha/mẹ thứ 2
+      if (shouldAutoLink) {
+        const soloKids = getSingleParentChildren(sourceId);
+        soloKids.forEach((kid) => {
+          const existingSrcLink = state.parentLinks.find((p) => p.parentId === sourceId && p.childId === kid.id);
+          if (existingSrcLink && !existingSrcLink.unionId) {
+            existingSrcLink.unionId = union.id;
+          }
+          const dup = state.parentLinks.some((p) => p.parentId === targetId && p.childId === kid.id);
+          if (!dup) {
+            state.parentLinks.push(S.createParentLink({
+              parentId: targetId,
+              childId: kid.id,
+              unionId: union.id,
+              type: (existingSrcLink && existingSrcLink.type) || 'biological'
+            }));
+          }
+        });
       }
     } else if (kind === 'parent') {
+      let matchedUnion = null;
+      if (shouldAutoLink) {
+        matchedUnion = state.unions.find((u) =>
+          (u.partner1Id === targetId || u.partner2Id === targetId) &&
+          (u.status === 'married' || u.status === 'widowed')
+        ) || null;
+      }
       const dup = state.parentLinks.some((p) => p.parentId === targetId && p.childId === sourceId);
       if (!dup) {
         state.parentLinks.push(S.createParentLink({
           parentId: targetId,
           childId: sourceId,
+          unionId: matchedUnion ? matchedUnion.id : null,
           type: linkType || 'biological'
         }));
+      }
+      if (matchedUnion) {
+        const coId = matchedUnion.partner1Id === targetId ? matchedUnion.partner2Id : matchedUnion.partner1Id;
+        const dupCo = state.parentLinks.some((p) => p.parentId === coId && p.childId === sourceId);
+        if (!dupCo) {
+          state.parentLinks.push(S.createParentLink({
+            parentId: coId,
+            childId: sourceId,
+            unionId: matchedUnion.id,
+            type: linkType || 'biological'
+          }));
+        }
       }
     } else if (kind === 'child') {
       const uid = unionId || null;
@@ -941,6 +1072,12 @@
     const sourceId = $('fr-source-id').value;
     const targetId = $('fr-target-id').value;
     const kind = $('fr-kind').value;
+    if (!targetId) {
+      showToast('Vui lòng chọn một thành viên hoặc bấm "+ Tạo người mới".', 'error');
+      return;
+    }
+    const smartChk = $('fr-smart-auto');
+    const autoLinkCo = smartChk ? smartChk.checked : true;
     applyRelation(
       sourceId,
       targetId,
@@ -948,7 +1085,8 @@
       $('fr-union-status').value,
       $('fr-union-order').value,
       $('fr-link-type').value,
-      $('fr-union-id').value
+      $('fr-union-id').value,
+      autoLinkCo
     );
     persist();
     closeModal('modal-relation');
@@ -1459,15 +1597,25 @@
     $('form-member').addEventListener('submit', saveMemberForm);
 
     // Relation form events
+    const frSearch = $('fr-search');
+    if (frSearch) {
+      frSearch.addEventListener('input', () => renderRelationTargetOptions(frSearch.value));
+    }
+    const frTarget = $('fr-target-id');
+    if (frTarget) {
+      frTarget.addEventListener('change', updateRelationSmartBox);
+    }
     $('form-relation').addEventListener('submit', saveRelationForm);
     $('btn-rel-create-new').addEventListener('click', () => {
+      const smartChk = $('fr-smart-auto');
       pendingRelationCreateNew = {
         sourceId: $('fr-source-id').value,
         kind: $('fr-kind').value,
         unionStatus: $('fr-union-status').value,
         unionOrder: $('fr-union-order').value,
         linkType: $('fr-link-type').value,
-        unionId: $('fr-union-id').value
+        unionId: $('fr-union-id').value,
+        autoLinkCo: smartChk ? smartChk.checked : true
       };
       const src = getMember(pendingRelationCreateNew.sourceId);
       closeModal('modal-relation');

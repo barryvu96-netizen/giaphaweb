@@ -513,27 +513,62 @@
       });
     });
 
-    // Gom nhóm parent-child theo (unionId hoặc single parentId) để vẽ thanh ngang đẹp
+    // Gom nhóm parent-child theo (unionId hoặc cặp vợ/chồng chung hoặc single parentId)
+    // Tự phát hiện cặp vợ/chồng khi cả 2 đều là cha/mẹ hiển thị của con dù unionId bị null
+    const visibleLinksByChild = {};
+    parentLinks.forEach((link) => {
+      if (!nodeById[link.parentId] || !nodeById[link.childId]) return;
+      if (!visibleLinksByChild[link.childId]) visibleLinksByChild[link.childId] = [];
+      visibleLinksByChild[link.childId].push(link);
+    });
+
+    const resolvedUnionByChild = {};
+    Object.keys(visibleLinksByChild).forEach((childId) => {
+      const links = visibleLinksByChild[childId];
+      // 1. Ưu tiên unionId tường minh nếu cả 2 vợ/chồng đang hiển thị
+      const explicitLink = links.find((l) => {
+        if (!l.unionId) return false;
+        const u = unions.find((x) => x.id === l.unionId);
+        return u && nodeById[u.partner1Id] && nodeById[u.partner2Id];
+      });
+      if (explicitLink) {
+        resolvedUnionByChild[childId] = unions.find((x) => x.id === explicitLink.unionId);
+        return;
+      }
+      // 2. Tự động ghép nếu con có từ 2 cha/mẹ hiển thị trở lên và 2 người đó có union
+      if (links.length >= 2) {
+        const pidSet = new Set(links.map((l) => l.parentId));
+        const matched = unions.filter((u) =>
+          pidSet.has(u.partner1Id) && pidSet.has(u.partner2Id) &&
+          nodeById[u.partner1Id] && nodeById[u.partner2Id]
+        );
+        if (matched.length > 0) {
+          matched.sort((a, b) => {
+            const rank = (s) => (s === 'married' ? 0 : (s === 'widowed' ? 1 : 2));
+            return rank(a.status) - rank(b.status);
+          });
+          resolvedUnionByChild[childId] = matched[0];
+        }
+      }
+    });
+
     const familyGroups = {};
     parentLinks.forEach((link) => {
       if (!nodeById[link.parentId] || !nodeById[link.childId]) return;
-      // Chỉ dùng unionId nếu cả 2 vợ chồng trong union đều đang hiển thị
       let key = 'single_' + link.parentId;
       let anchorX = nodeById[link.parentId].x + NODE_W / 2;
       let anchorY = nodeById[link.parentId].y + NODE_H;
       let gen = nodeById[link.parentId].gen;
 
-      if (link.unionId) {
-        const u = unions.find((x) => x.id === link.unionId);
-        if (u && nodeById[u.partner1Id] && nodeById[u.partner2Id]) {
-          key = 'union_' + u.id;
-          const a = nodeById[u.partner1Id];
-          const b = nodeById[u.partner2Id];
-          const left = a.x <= b.x ? a : b;
-          const right = a.x <= b.x ? b : a;
-          anchorX = (left.x + left.width + right.x) / 2;
-          anchorY = left.y + left.height / 2;
-        }
+      const u = resolvedUnionByChild[link.childId];
+      if (u && (u.partner1Id === link.parentId || u.partner2Id === link.parentId)) {
+        key = 'union_' + u.id;
+        const a = nodeById[u.partner1Id];
+        const b = nodeById[u.partner2Id];
+        const left = a.x <= b.x ? a : b;
+        const right = a.x <= b.x ? b : a;
+        anchorX = (left.x + left.width + right.x) / 2;
+        anchorY = left.y + left.height / 2;
       }
 
       if (!familyGroups[key]) {
