@@ -1829,6 +1829,7 @@
       const gatePassLabel = $('gate-pass-label');
       const gateSubmitBtn = $('btn-gate-submit');
       let awaitingAdminSetup = false;
+      let hasInitialCloudFit = false;
 
       function showGateError(msg) {
         if (!gateErr) return;
@@ -1910,10 +1911,12 @@
       if (authBtn) {
         authBtn.addEventListener('click', async () => {
           if (cloudIsAdmin) {
+            hasInitialCloudFit = false;
             await GP.cloud.signOut();
             showGate('locked');
             showToast('Đã đăng xuất và khóa trang.');
           } else {
+            hasInitialCloudFit = false;
             GP.cloud.lockViewerSession();
             showGate('locked');
           }
@@ -1953,7 +1956,8 @@
             isApplyingCloudUpdate = false;
             updateHeaderAndLock();
             refreshActiveTab();
-            if (currentTab === 'tree' && treeViewMode === 'svg') {
+            if (!hasInitialCloudFit && currentTab === 'tree' && treeViewMode === 'svg') {
+              hasInitialCloudFit = true;
               requestAnimationFrame(() => {
                 if (global.innerWidth <= 768 && state.settings.rootPersonId) {
                   renderer.focusMember(state.settings.rootPersonId, 0.78);
