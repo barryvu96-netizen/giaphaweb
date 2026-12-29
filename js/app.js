@@ -86,9 +86,17 @@
     if (el) el.classList.add('open');
   }
 
+  function resetMobileScroll() {
+    if (global.innerWidth <= 768) {
+      global.scrollTo(0, 0);
+      setTimeout(() => global.scrollTo(0, 0), 80);
+    }
+  }
+
   function closeModal(id) {
     const el = $(id);
     if (el) el.classList.remove('open');
+    if (currentTab === 'tree') resetMobileScroll();
   }
 
   function renderAvatarHtml(member, cls) {
@@ -169,6 +177,7 @@
     });
     const sw = $('search-wrap');
     if (sw) sw.classList.remove('is-mobile-open');
+    global.scrollTo(0, 0);
 
     if (tabName === 'tree') {
       renderTree(false);
@@ -635,6 +644,7 @@
 
   function closeProfileDrawer() {
     $('profile-drawer').classList.remove('open');
+    if (currentTab === 'tree') resetMobileScroll();
   }
 
   // ================= MEMBER CRUD MODAL =================
