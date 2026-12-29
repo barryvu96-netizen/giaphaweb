@@ -7,8 +7,8 @@
 
   const GP = (global.GiaPha = global.GiaPha || {});
 
-  const NODE_W = 180;
-  const NODE_H = 80;
+  const NODE_W = 204;
+  const NODE_H = 86;
   const COUPLE_GAP = 30;
   const CLUSTER_GAP = 34;
   const FAMILY_GAP = 56;

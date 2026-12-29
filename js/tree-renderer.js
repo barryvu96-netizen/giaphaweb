@@ -429,25 +429,61 @@
         initials.textContent = GP.schema.getInitials(m.fullName);
       }
 
-      // Tên thành viên (cắt gọn nếu quá dài)
-      const displayName = m.fullName.length > 17 ? m.fullName.slice(0, 16) + '…' : m.fullName;
-      const nameEl = el('text', {
-        x: 61,
-        y: 30,
-        fill: '#2A211C',
-        'font-size': '12.5',
-        'font-weight': '700',
-        'font-family': 'Be Vietnam Pro, sans-serif'
-      }, g);
-      nameEl.textContent = displayName;
+      // Tên thành viên — tự xuống 2 dòng cân đối cho tên dài (không bị cắt chữ!)
+      el('title', {}, g).textContent = m.fullName + (m.nickname ? ' (' + m.nickname + ')' : '');
+      const wrapNameLines = (str, maxChars) => {
+        const clean = String(str || '').trim();
+        if (clean.length <= maxChars) return [clean];
+        const words = clean.split(/\s+/);
+        let line1 = '';
+        let i = 0;
+        while (i < words.length) {
+          const next = line1 ? (line1 + ' ' + words[i]) : words[i];
+          if (next.length <= maxChars || !line1) {
+            line1 = next;
+            i++;
+          } else {
+            break;
+          }
+        }
+        let line2 = words.slice(i).join(' ');
+        if (!line2) return [line1];
+        if (line2.length > maxChars + 1) line2 = line2.slice(0, maxChars) + '…';
+        return [line1, line2];
+      };
+      const nameLines = wrapNameLines(m.fullName, 19);
+      const isTwoLines = nameLines.length >= 2;
+      if (isTwoLines) {
+        nameLines.forEach((ln, idx) => {
+          const elLn = el('text', {
+            x: 61,
+            y: idx === 0 ? 25 : 40,
+            fill: '#2A211C',
+            'font-size': '12',
+            'font-weight': '700',
+            'font-family': 'Be Vietnam Pro, sans-serif'
+          }, g);
+          elLn.textContent = ln;
+        });
+      } else {
+        const nameEl = el('text', {
+          x: 61,
+          y: 30,
+          fill: '#2A211C',
+          'font-size': '12.5',
+          'font-weight': '700',
+          'font-family': 'Be Vietnam Pro, sans-serif'
+        }, g);
+        nameEl.textContent = nameLines[0];
+      }
 
       // Dòng năm sinh / mất hoặc biệt danh
       const life = GP.schema.formatLifespan(m);
       const subText = (m.nickname ? m.nickname : GP.schema.LINEAGE_LABELS[m.lineage] || '');
-      const subShort = subText.length > 18 ? subText.slice(0, 17) + '…' : subText;
+      const subShort = subText.length > 21 ? subText.slice(0, 20) + '…' : subText;
       const nickEl = el('text', {
         x: 61,
-        y: 47,
+        y: isTwoLines ? 57 : 48,
         fill: '#6D5E53',
         'font-size': '10.5',
         'font-family': 'Be Vietnam Pro, sans-serif'
@@ -456,7 +492,7 @@
 
       const lifeEl = el('text', {
         x: 61,
-        y: 63,
+        y: isTwoLines ? 72 : 65,
         fill: m.isDeceased ? '#8C624A' : '#8C7D70',
         'font-size': '10.2',
         'font-weight': m.isDeceased ? '600' : '400',
