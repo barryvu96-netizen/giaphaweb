@@ -1,13 +1,7 @@
 /**
- * Gia Phả 2 Bên Nội – Ngoại
- * firebase-config.js — Cấu hình Firebase Project & email quản trị duy nhất
- *
- * HƯỚNG DẪN:
- * 1. Vào https://console.firebase.google.com/ -> tạo Project mới.
- * 2. Vào Project Settings -> General -> Your apps -> Add app (Web </>)
- * 3. Copy đoạn firebaseConfig dán thay vào object `config` bên dưới.
- * (Các khóa Web API của Firebase được phép công khai; bảo mật nằm ở firestore.rules
- *  và Firebase Authentication chỉ cho phép đúng barryvu96@gmail.com ghi dữ liệu.)
+ * Gia Phả Nội Bộ
+ * firebase-config.js — Cấu hình Firebase Project & khóa bảo mật ẩn danh
+ * (KHÔNG ghi email quản trị hay mật khẩu gia đình dạng văn bản thường ở đây)
  */
 (function (global) {
   'use strict';
@@ -15,19 +9,23 @@
   const GP = (global.GiaPha = global.GiaPha || {});
 
   GP.firebaseConfig = {
-    // Email Google duy nhất được phép thêm / sửa / xóa & lưu lên Cloud Firestore
-    ALLOWED_ADMIN_EMAIL: 'barryvu96@gmail.com',
+    // Mã băm SHA-256 của email Quản trị viên (ẩn email khỏi mã nguồn & giao diện)
+    ADMIN_EMAIL_HASH: '50c8f5190684561f6afab6942806ab4808e11528b7b343c6f02979f1ef1a167c',
+
+    // Tiền tố muối khi băm mật khẩu gia đình -> docId trên Cloud Firestore
+    PASS_SALT: 'gp_v1_',
 
     // Tên collection & document trên Cloud Firestore
     COLLECTION: 'gia_pha',
-    DOC_ID: 'main',
+    LEGACY_DOC_ID: 'main',
+    ADMIN_META_COLLECTION: 'gia_pha_admin',
+    ADMIN_META_DOC: 'meta',
 
-    // (Tùy chọn) Upload ảnh chân dung nét lên Google Drive qua Google Apps Script (miễn phí 15GB)
-    // Xem hướng dẫn Bước 4 trong README.md & file google-apps-script-drive-upload.gs
+    // Upload ảnh chân dung nét lên Google Drive qua Google Apps Script
     DRIVE_UPLOAD_URL: 'https://script.google.com/macros/s/AKfycbxGiP2Ko_pKlXfgHjnNLp5-AAV-kvL6KoXU8wNPg4jc8uthHZ1d0V04Td2UL151lZQ4IA/exec',
     DRIVE_UPLOAD_TOKEN: 'luissuarez1',
 
-    // Cấu hình Web App Firebase (project: gia-pha-dat)
+    // Cấu hình Web App Firebase
     config: {
       apiKey: 'AIzaSyBCh8pRaCATRStIxSOSkasS5MUQ6cK76dI',
       authDomain: 'gia-pha-dat.firebaseapp.com',

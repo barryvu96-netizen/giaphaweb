@@ -6,13 +6,47 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <title>Gia Phả Nội – Ngoại</title>
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>Gia Phả Nội Bộ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=5">
+  <link rel="stylesheet" href="css/styles.css?v=7">
 </head>
 <body>
+
+  <!-- ============== MÀN HÌNH KHÓA RIÊNG TƯ (CHẶN NGƯỜI LẠ) ============== -->
+  <div id="privacy-gate" class="privacy-gate" style="display:none">
+    <div class="privacy-gate-card">
+      <div class="brand-mark" style="width:52px;height:52px;font-size:24px;margin:0 auto 12px">族</div>
+      <h2 class="serif" style="margin:0 0 6px;color:var(--paternal-dark);font-size:22px">Gia Phả Nội Bộ</h2>
+      <p id="gate-subtitle" style="margin:0 0 18px;color:var(--text-muted);font-size:13.5px">
+        Trang riêng tư chỉ dành cho thành viên trong gia đình.
+      </p>
+
+      <form id="form-privacy-gate" autocomplete="off">
+        <div class="form-group" style="text-align:left;margin-bottom:10px">
+          <label for="gate-passcode" id="gate-pass-label">Mật khẩu gia đình (Chỉ xem)</label>
+          <input id="gate-passcode" class="form-control" type="password" placeholder="Nhập mật khẩu gia đình..." required>
+        </div>
+        <button type="submit" id="btn-gate-submit" class="btn btn-primary" style="width:100%;min-height:42px">
+          Mở khóa xem gia phả
+        </button>
+      </form>
+
+      <div id="gate-error" style="display:none;margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--danger-soft);color:var(--danger);font-size:12.5px"></div>
+
+      <div id="gate-admin-divider" style="display:flex;align-items:center;gap:10px;margin:16px 0;color:var(--text-soft);font-size:12px">
+        <span style="flex:1;height:1px;background:var(--border)"></span>
+        <span>hoặc</span>
+        <span style="flex:1;height:1px;background:var(--border)"></span>
+      </div>
+
+      <button type="button" id="btn-gate-admin-login" class="btn btn-gold" style="width:100%;min-height:42px">
+        Đăng nhập Quản trị (Google)
+      </button>
+    </div>
+  </div>
 
   <!-- ============== HEADER ============== -->
   <header class="topbar">
@@ -492,6 +526,11 @@
             <button type="button" id="btn-print-pdf" class="btn btn-sm">In / Lưu PDF</button>
           </div>
           <div class="data-action-card edit-only">
+            <h4>Chuẩn hóa nhánh Nội/Ngoại</h4>
+            <p>Tự sửa lại các con/cháu đang bị gắn nhầm nhãn "Dâu / Rể" về đúng Bên Nội, Bên Ngoại hoặc Nội – Ngoại theo cha mẹ.</p>
+            <button type="button" id="btn-normalize-lineages" class="btn btn-gold btn-sm">Chuẩn hóa tự động</button>
+          </div>
+          <div class="data-action-card edit-only">
             <h4>Khôi phục dữ liệu mẫu</h4>
             <p>Nạp lại bộ dữ liệu mẫu 4 đời 2 bên Nội – Ngoại để tham khảo cách nhập.</p>
             <button type="button" id="btn-restore-seed" class="btn btn-sm">Nạp dữ liệu mẫu</button>
@@ -592,17 +631,17 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
   <!-- Scripts nạp theo đúng thứ tự phụ thuộc (không dùng type="module" để mở trực tiếp file:// không bị CORS) -->
-  <script src="js/schema.js?v=5"></script>
-  <script src="js/storage.js?v=5"></script>
-  <script src="js/seed-data.js?v=5"></script>
-  <script src="js/anniversary.js?v=5"></script>
-  <script src="js/kinship.js?v=5"></script>
-  <script src="js/tree-layout.js?v=5"></script>
-  <script src="js/tree-renderer.js?v=5"></script>
-  <script src="js/export.js?v=5"></script>
-  <script src="js/firebase-config.js?v=5"></script>
-  <script src="js/firebase-sync.js?v=5"></script>
-  <script src="js/avatar-cropper.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/schema.js?v=7"></script>
+  <script src="js/storage.js?v=7"></script>
+  <script src="js/seed-data.js?v=7"></script>
+  <script src="js/anniversary.js?v=7"></script>
+  <script src="js/kinship.js?v=7"></script>
+  <script src="js/tree-layout.js?v=7"></script>
+  <script src="js/tree-renderer.js?v=7"></script>
+  <script src="js/export.js?v=7"></script>
+  <script src="js/firebase-config.js?v=7"></script>
+  <script src="js/firebase-sync.js?v=7"></script>
+  <script src="js/avatar-cropper.js?v=7"></script>
+  <script src="js/app.js?v=7"></script>
 </body>
 </html>

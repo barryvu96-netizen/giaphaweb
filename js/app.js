@@ -130,7 +130,6 @@
     const lockBtn = $('btn-toggle-lock');
     const authBtn = $('btn-cloud-auth');
     const banner = $('view-only-banner');
-    const allowedEmail = (GP.cloud && GP.cloud.getAllowedEmail && GP.cloud.getAllowedEmail()) || 'barryvu96@gmail.com';
 
     if (cloudMode) {
       lockBtn.style.display = 'none';
@@ -140,14 +139,13 @@
         const isMobileNarrow = global.innerWidth <= 768;
         $('cloud-auth-label').textContent = cloudIsAdmin
           ? (isMobileNarrow ? '✓ QT' : '✓ Quản trị • Đăng xuất')
-          : (isMobileNarrow ? '🔒' : '🔒 Đăng nhập');
+          : (isMobileNarrow ? '🔒' : '🔒 Khóa / QT');
         authBtn.title = cloudIsAdmin
-          ? 'Đang đăng nhập ' + allowedEmail + ' — bấm để đăng xuất'
-          : 'Chỉ ' + allowedEmail + ' đăng nhập mới được chỉnh sửa';
+          ? 'Đang đăng nhập Quản trị viên — bấm để đăng xuất'
+          : 'Khóa lại hoặc đăng nhập Quản trị viên';
       }
       if (banner) {
-        banner.innerHTML = 'Chế độ <strong>Chỉ xem</strong> — Mọi người đều có thể xem gia phả. Chỉ quản trị viên (<strong>' +
-          S.escapeHtml(allowedEmail) + '</strong>) đăng nhập mới được chỉnh sửa.';
+        banner.innerHTML = 'Chế độ <strong>Chỉ xem</strong> — Chỉ quản trị viên đăng nhập mới được chỉnh sửa.';
       }
     } else {
       lockBtn.style.display = 'inline-flex';
@@ -831,6 +829,60 @@
 
   // ================= RELATION MODAL =================
   let relationCandidatesAll = [];
+
+  function inferChildLineage(parentIds) {
+    const ids = Array.isArray(parentIds) ? parentIds.filter(Boolean) : [];
+    const seen = new Set();
+    ids.forEach((pid) => {
+      seen.add(pid);
+      // Nếu người được chọn là dâu/rể (inlaw), xét luôn nhánh huyết thống của bạn đời
+      const pm = getMember(pid);
+      if (pm && pm.lineage === 'inlaw') {
+        state.unions.forEach((u) => {
+          if (u.partner1Id === pid) seen.add(u.partner2Id);
+          else if (u.partner2Id === pid) seen.add(u.partner1Id);
+        });
+      }
+    });
+    const lineages = Array.from(seen).map((pid) => {
+      const m = getMember(pid);
+      return m ? m.lineage : null;
+    }).filter(Boolean);
+
+    if (lineages.includes('both') || (lineages.includes('paternal') && lineages.includes('maternal'))) {
+      return 'both';
+    }
+    if (lineages.includes('paternal')) return 'paternal';
+    if (lineages.includes('maternal')) return 'maternal';
+    return 'paternal';
+  }
+
+  function normalizeAllLineages() {
+    if (isViewOnly()) return { fixed: [] };
+    // Chạy nhiều lượt để lan truyền đúng từ trên xuống (đời 2 -> đời 3 -> đời 4)
+    const fixedNames = [];
+    for (let pass = 0; pass < 4; pass++) {
+      let changed = false;
+      state.members.forEach((m) => {
+        if (m.lineage !== 'inlaw') return;
+        const pIds = state.parentLinks.filter((p) => p.childId === m.id).map((p) => p.parentId);
+        if (pIds.length === 0) return;
+        // Chỉ sửa nếu ít nhất 1 cha/mẹ (hoặc bạn đời của cha/mẹ) có nhánh huyết thống rõ ràng
+        const inferred = inferChildLineage(pIds);
+        const hasBloodParent = pIds.some((pid) => {
+          const pm = getMember(pid);
+          return pm && pm.lineage !== 'inlaw';
+        });
+        if (hasBloodParent && inferred !== 'inlaw') {
+          m.lineage = inferred;
+          if (!fixedNames.includes(m.fullName)) fixedNames.push(m.fullName);
+          changed = true;
+        }
+      });
+      if (!changed) break;
+    }
+    return { fixed: fixedNames };
+  }
 
   function getSingleParentChildren(parentId) {
     const childLinks = state.parentLinks.filter((p) => p.parentId === parentId);
@@ -1619,9 +1671,20 @@
       };
       const src = getMember(pendingRelationCreateNew.sourceId);
       closeModal('modal-relation');
-      openMemberModal(null, {
-        lineage: pendingRelationCreateNew.kind === 'spouse' ? 'inlaw' : (src ? src.lineage : 'paternal')
-      });
+      let autoLineage = 'paternal';
+      if (pendingRelationCreateNew.kind === 'spouse') {
+        autoLineage = 'inlaw';
+      } else if (pendingRelationCreateNew.kind === 'child') {
+        const pIds = [pendingRelationCreateNew.sourceId];
+        if (pendingRelationCreateNew.unionId) {
+          const u = state.unions.find((x) => x.id === pendingRelationCreateNew.unionId);
+          if (u) pIds.push(u.partner1Id === pendingRelationCreateNew.sourceId ? u.partner2Id : u.partner1Id);
+        }
+        autoLineage = inferChildLineage(pIds);
+      } else if (pendingRelationCreateNew.kind === 'parent') {
+        autoLineage = src && src.lineage !== 'inlaw' && src.lineage !== 'both' ? src.lineage : 'paternal';
+      }
+      openMemberModal(null, { lineage: autoLineage });
     });
 
     // Kinship tab events
@@ -1708,6 +1771,21 @@
       if (currentTab !== 'tree') switchTab('tree');
       GP.exporter.printTreePDF($('tree-svg'), lastLayout.bounds, state.settings.familyName);
     });
+    const normBtn = $('btn-normalize-lineages');
+    if (normBtn) {
+      normBtn.addEventListener('click', () => {
+        if (isViewOnly()) return;
+        const res = normalizeAllLineages();
+        if (res.fixed.length === 0) {
+          showToast('Tất cả thành viên có cha/mẹ đều đã đúng nhánh Nội/Ngoại!', 'success');
+        } else {
+          persist();
+          refreshActiveTab();
+          if (selectedMemberId) openProfileDrawer(selectedMemberId);
+          showToast('Đã chuẩn hóa nhánh cho ' + res.fixed.length + ' thành viên: ' + res.fixed.join(', '), 'success');
+        }
+      });
+    }
     $('btn-restore-seed').addEventListener('click', () => {
       if (!confirm('Khôi phục dữ liệu mẫu 4 đời? Dữ liệu hiện tại sẽ bị thay thế.')) return;
       state = GP.seed.createSeedData();
@@ -1739,42 +1817,132 @@
     updateHeaderAndLock();
     renderTree(true);
 
-    // Kết nối Firebase Cloud Firestore + Auth nếu đã cấu hình firebase-config.js
+    // Kết nối Firebase Cloud Firestore + Auth + Màn hình khóa riêng tư
     if (cloudMode) {
+      const gate = $('privacy-gate');
+      const gateErr = $('gate-error');
+      const gatePass = $('gate-passcode');
+      const gateForm = $('form-privacy-gate');
+      const gateAdminBtn = $('btn-gate-admin-login');
+      const gateDivider = $('gate-admin-divider');
+      const gateSubtitle = $('gate-subtitle');
+      const gatePassLabel = $('gate-pass-label');
+      const gateSubmitBtn = $('btn-gate-submit');
+      let awaitingAdminSetup = false;
+
+      function showGateError(msg) {
+        if (!gateErr) return;
+        if (!msg) { gateErr.style.display = 'none'; gateErr.textContent = ''; return; }
+        gateErr.textContent = msg;
+        gateErr.style.display = 'block';
+      }
+
+      function showGate(mode) {
+        if (!gate) return;
+        showGateError('');
+        gate.style.display = 'flex';
+        if (mode === 'setup') {
+          awaitingAdminSetup = true;
+          if (gateSubtitle) gateSubtitle.textContent = 'Kích hoạt bảo mật lần đầu: nhập mật khẩu gia đình để chuyển toàn bộ dữ liệu sang kho riêng tư và xóa bản công khai cũ.';
+          if (gatePassLabel) gatePassLabel.textContent = 'Đặt / xác nhận mật khẩu gia đình';
+          if (gateSubmitBtn) gateSubmitBtn.textContent = 'Kích hoạt & Chuyển dữ liệu';
+          if (gateAdminBtn) gateAdminBtn.style.display = 'none';
+          if (gateDivider) gateDivider.style.display = 'none';
+        } else {
+          awaitingAdminSetup = false;
+          if (gateSubtitle) gateSubtitle.textContent = 'Trang riêng tư chỉ dành cho thành viên trong gia đình.';
+          if (gatePassLabel) gatePassLabel.textContent = 'Mật khẩu gia đình (Chỉ xem)';
+          if (gateSubmitBtn) gateSubmitBtn.textContent = 'Mở khóa xem gia phả';
+          if (gateAdminBtn) gateAdminBtn.style.display = 'inline-flex';
+          if (gateDivider) gateDivider.style.display = 'flex';
+        }
+        if (gatePass) gatePass.value = '';
+      }
+
+      function hideGate() {
+        if (gate) gate.style.display = 'none';
+        awaitingAdminSetup = false;
+        showGateError('');
+      }
+
+      // Khóa ngay màn hình khi chưa xác thực
+      showGate('locked');
+
+      if (gateForm) {
+        gateForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const pass = gatePass ? gatePass.value : '';
+          showGateError('');
+          if (gateSubmitBtn) gateSubmitBtn.disabled = true;
+          try {
+            if (awaitingAdminSetup) {
+              const res = await GP.cloud.activatePrivateVault(pass, state);
+              if (!res.ok) {
+                showGateError(res.error);
+              } else {
+                hideGate();
+                showToast('Đã kích hoạt kho bảo mật (' + res.memberCount + ' thành viên) & xóa bản công khai cũ!', 'success');
+              }
+            } else {
+              const res = await GP.cloud.unlockWithPasscode(pass);
+              if (!res.ok) {
+                showGateError(res.error);
+              } else {
+                hideGate();
+                showToast('Đã mở khóa chế độ Chỉ xem.', 'success');
+              }
+            }
+          } finally {
+            if (gateSubmitBtn) gateSubmitBtn.disabled = false;
+          }
+        });
+      }
+
+      if (gateAdminBtn) {
+        gateAdminBtn.addEventListener('click', async () => {
+          showGateError('');
+          const res = await GP.cloud.signInWithGoogle();
+          if (!res.ok) showGateError(res.error);
+        });
+      }
+
       const authBtn = $('btn-cloud-auth');
       if (authBtn) {
         authBtn.addEventListener('click', async () => {
           if (cloudIsAdmin) {
             await GP.cloud.signOut();
-            showToast('Đã đăng xuất — chuyển về chế độ Chỉ xem.');
+            showGate('locked');
+            showToast('Đã đăng xuất và khóa trang.');
           } else {
-            const res = await GP.cloud.signInWithGoogle();
-            if (!res.ok) showToast(res.error, 'error');
+            GP.cloud.lockViewerSession();
+            showGate('locked');
           }
         });
       }
 
       GP.cloud.init({
-        onAuthChange: async ({ isAdmin, rejectedEmail }) => {
+        onAuthChange: async ({ isAdmin, rejected, needsAdminSetup, unlockedByPass }) => {
           cloudIsAdmin = Boolean(isAdmin);
-          if (rejectedEmail) {
-            showToast('Tài khoản ' + rejectedEmail + ' không có quyền chỉnh sửa. Chỉ ' + GP.cloud.getAllowedEmail() + ' được phép.', 'error');
+          if (rejected) {
+            showGate('locked');
+            showGateError('Tài khoản này không có quyền quản trị. Hãy dùng mật khẩu gia đình để xem.');
           } else if (cloudIsAdmin) {
-            showToast('Đã đăng nhập quản trị (' + GP.cloud.getAllowedEmail() + ').', 'success');
-            if (!cloudHasDoc) {
-              cloudStatusText = 'Đang tải lên Cloud...';
-              updateHeaderAndLock();
-              const up = await GP.cloud.saveToCloud(state);
-              if (up.ok) {
-                cloudHasDoc = true;
-                cloudStatusText = 'Đã đồng bộ Cloud';
-                showToast('Đã đẩy ' + state.members.length + ' thành viên lên Firebase Cloud.', 'success');
-              } else {
-                showToast(up.error, 'error');
-              }
+            if (needsAdminSetup) {
+              showGate('setup');
+            } else {
+              hideGate();
+              showToast('Đã đăng nhập Quản trị viên.', 'success');
             }
+          } else if (unlockedByPass) {
+            hideGate();
+          } else {
+            showGate('locked');
           }
           updateHeaderAndLock();
+        },
+        onAccessDenied: () => {
+          showGate('locked');
+          showGateError('Phiên xem đã hết hạn hoặc mật khẩu đã đổi.');
         },
         onCloudData: async (cloudState, info) => {
           cloudHasDoc = Boolean(info && info.exists);
@@ -1785,15 +1953,17 @@
             isApplyingCloudUpdate = false;
             updateHeaderAndLock();
             refreshActiveTab();
+            if (currentTab === 'tree' && treeViewMode === 'svg') {
+              requestAnimationFrame(() => {
+                if (global.innerWidth <= 768 && state.settings.rootPersonId) {
+                  renderer.focusMember(state.settings.rootPersonId, 0.78);
+                } else {
+                  renderer.fitToScreen();
+                }
+              });
+            }
             if (selectedMemberId && getMember(selectedMemberId)) {
               openProfileDrawer(selectedMemberId);
-            }
-          } else if (!cloudHasDoc && cloudIsAdmin) {
-            const up = await GP.cloud.saveToCloud(state);
-            if (up.ok) {
-              cloudHasDoc = true;
-              cloudStatusText = 'Đã đồng bộ Cloud';
-              updateHeaderAndLock();
             }
           }
         },

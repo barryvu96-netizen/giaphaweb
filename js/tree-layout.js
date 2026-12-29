@@ -10,8 +10,9 @@
   const NODE_W = 180;
   const NODE_H = 80;
   const COUPLE_GAP = 30;
-  const CLUSTER_GAP = 42;
-  const GEN_GAP = 148;
+  const CLUSTER_GAP = 34;
+  const FAMILY_GAP = 56;
+  const GEN_GAP = 158;
   const PADDING = 70;
 
   function computeLayout(state, options) {
@@ -279,16 +280,6 @@
       clustersByGen[g] = clusters;
     }
 
-    // 5. Định vị tọa độ X ban đầu và tối ưu Barycenter + Chống chồng lấn
-    const posX = {};
-    function syncMemberPos(g) {
-      (clustersByGen[g] || []).forEach((cl) => {
-        cl.memberIds.forEach((mid, idx) => {
-          posX[mid] = cl.x + idx * (NODE_W + COUPLE_GAP);
-        });
-      });
-    }
-
     // Khóa cố định thứ tự trái -> phải của từng đời một lần duy nhất (từ trên xuống dưới)
     // để khi thu gọn / mở rộng bất kỳ nhánh nào, anh em KHÔNG BAO GIỜ bị nhảy thứ tự.
     const clusterOrderIndex = {};
@@ -334,123 +325,189 @@
       });
     }
 
-    function packRow(g, centerAroundZero) {
-      const clusters = clustersByGen[g] || [];
-      if (clusters.length === 0) return;
-
-      // KHÔNG sắp xếp lại clusters ở đây — giữ nguyên thứ tự chuẩn theo cha mẹ & con thứ mấy!
-
-      // Đặt vị trí mong muốn
-      clusters.forEach((cl) => {
-        if (cl.preferredX !== null) cl.x = cl.preferredX;
+    // 5. Bố cục theo ĐỘ RỘNG NHÁNH CON (Subtree-Width) để cha mẹ luôn nằm thẳng trên con — HẾT CHÉO DÂY!
+    const posX = {};
+    function syncMemberPos(g) {
+      (clustersByGen[g] || []).forEach((cl) => {
+        cl.memberIds.forEach((mid, idx) => {
+          posX[mid] = cl.x + idx * (NODE_W + COUPLE_GAP);
+        });
       });
+    }
 
-      // Quét trái -> phải chống chồng lấn
-      for (let i = 1; i < clusters.length; i++) {
-        const prev = clusters[i - 1];
-        const cur = clusters[i];
-        const minX = prev.x + prev.width + CLUSTER_GAP;
-        if (cur.x < minX) cur.x = minX;
+    // Tìm thế hệ neo (anchorGen): đời đầu tiên có cặp vợ/chồng cầu nối từ 2 gia đình cha mẹ khác nhau
+    let anchorGen = 0;
+    for (let g = 1; g <= maxGen; g++) {
+      const hasBridge = (clustersByGen[g] || []).some((cl) => {
+        const pClusters = new Set();
+        cl.memberIds.forEach((mid) => {
+          parentsOf[mid].forEach((p) => {
+            const pc = visibleSet.has(p.parentId) ? memberCluster[p.parentId] : null;
+            if (pc && pc.gen === g - 1) pClusters.add(pc.id);
+          });
+        });
+        return pClusters.size >= 2;
+      });
+      if (hasBridge) {
+        anchorGen = g;
+        break;
       }
+    }
 
-      if (centerAroundZero) {
-        // Chỉ căn giữa quanh 0 ở bước khởi tạo ban đầu
-        const left = clusters[0].x;
-        const right = clusters[clusters.length - 1].x + clusters[clusters.length - 1].width;
-        const mid = (left + right) / 2;
-        clusters.forEach((cl) => { cl.x -= mid; });
-      } else {
-        // Cân bằng lại từng nhóm va chạm quanh preferredX trung bình để con luôn bám đúng dưới cha mẹ
-        let start = 0;
-        while (start < clusters.length) {
-          let end = start;
-          while (end + 1 < clusters.length) {
-            const cur = clusters[end];
-            const next = clusters[end + 1];
-            if (next.x <= cur.x + cur.width + CLUSTER_GAP + 0.5) {
-              end++;
-            } else {
-              break;
-            }
+    // Xây cây parentCluster -> childClusters từ anchorGen trở xuống
+    const childClustersOf = {};
+    const assignedToParent = new Set();
+    Object.values(clustersByGen).forEach((list) => {
+      list.forEach((cl) => { childClustersOf[cl.id] = []; });
+    });
+
+    for (let g = anchorGen + 1; g <= maxGen; g++) {
+      (clustersByGen[g] || []).forEach((cl) => {
+        // Tìm parent cluster ưu tiên (ưu tiên người huyết thống primaryId)
+        let parentCl = null;
+        const pList = (parentsOf[cl.primaryId] || []).slice();
+        cl.memberIds.forEach((mid) => {
+          if (mid !== cl.primaryId) pList.push(...(parentsOf[mid] || []));
+        });
+        for (let i = 0; i < pList.length; i++) {
+          const pid = pList[i].parentId;
+          const pc = visibleSet.has(pid) ? memberCluster[pid] : null;
+          if (pc && pc.gen === g - 1) {
+            parentCl = pc;
+            break;
           }
-          if (end > start) {
-            let sumShift = 0;
-            for (let k = start; k <= end; k++) {
-              const target = clusters[k].preferredX !== null ? clusters[k].preferredX : clusters[k].x;
-              sumShift += clusters[k].x - target;
-            }
-            let pullLeft = sumShift / (end - start + 1);
-            if (start > 0 && pullLeft > 0) {
-              const prevRight = clusters[start - 1].x + clusters[start - 1].width + CLUSTER_GAP;
-              const slackLeft = clusters[start].x - prevRight;
-              pullLeft = Math.min(pullLeft, Math.max(0, slackLeft));
-            }
-            if (pullLeft !== 0) {
-              for (let k = start; k <= end; k++) {
-                clusters[k].x -= pullLeft;
-              }
-            }
-          }
-          start = end + 1;
         }
+        if (parentCl) {
+          childClustersOf[parentCl.id].push(cl);
+          assignedToParent.add(cl.id);
+        }
+      });
+    }
+
+    // Tính subtreeWidth từ dưới lên
+    const subtreeWidth = {};
+    for (let g = maxGen; g >= anchorGen; g--) {
+      (clustersByGen[g] || []).forEach((cl) => {
+        const kids = childClustersOf[cl.id] || [];
+        if (kids.length === 0) {
+          subtreeWidth[cl.id] = cl.width;
+        } else {
+          let sum = 0;
+          kids.forEach((k, idx) => {
+            sum += subtreeWidth[k.id];
+            if (idx < kids.length - 1) {
+              const kHasKids = (childClustersOf[k.id] || []).length > 0;
+              const nextHasKids = (childClustersOf[kids[idx + 1].id] || []).length > 0;
+              sum += (kHasKids || nextHasKids) ? FAMILY_GAP : CLUSTER_GAP;
+            }
+          });
+          subtreeWidth[cl.id] = Math.max(cl.width, sum);
+        }
+      });
+    }
+
+    // Đặt vị trí đệ quy từ trên xuống (cha mẹ luôn căn giữa ngay trên đầu con cháu)
+    function placeSubtree(cl, slotLeft) {
+      const slotW = subtreeWidth[cl.id] || cl.width;
+      const kids = childClustersOf[cl.id] || [];
+      if (kids.length === 0) {
+        cl.x = slotLeft + (slotW - cl.width) / 2;
+        return;
+      }
+      let totalKidsW = 0;
+      kids.forEach((k, idx) => {
+        totalKidsW += subtreeWidth[k.id];
+        if (idx < kids.length - 1) {
+          const kHasKids = (childClustersOf[k.id] || []).length > 0;
+          const nextHasKids = (childClustersOf[kids[idx + 1].id] || []).length > 0;
+          totalKidsW += (kHasKids || nextHasKids) ? FAMILY_GAP : CLUSTER_GAP;
+        }
+      });
+      let cursor = slotLeft + (slotW - totalKidsW) / 2;
+      let firstKidCenter = null;
+      let lastKidCenter = null;
+      kids.forEach((k, idx) => {
+        const kw = subtreeWidth[k.id];
+        placeSubtree(k, cursor);
+        const kc = k.x + k.width / 2;
+        if (firstKidCenter === null) firstKidCenter = kc;
+        lastKidCenter = kc;
+        cursor += kw;
+        if (idx < kids.length - 1) {
+          const kHasKids = (childClustersOf[k.id] || []).length > 0;
+          const nextHasKids = (childClustersOf[kids[idx + 1].id] || []).length > 0;
+          cursor += (kHasKids || nextHasKids) ? FAMILY_GAP : CLUSTER_GAP;
+        }
+      });
+      // Căn giữa cha mẹ theo khoảng con trực tiếp
+      const desiredMid = (firstKidCenter + lastKidCenter) / 2;
+      cl.x = desiredMid - cl.width / 2;
+    }
+
+    // Đặt toàn bộ hàng anchorGen trái -> phải (giữ đúng thứ tự Nội -> Cầu nối -> Ngoại)
+    let anchorCursor = 0;
+    const anchorList = clustersByGen[anchorGen] || [];
+    anchorList.forEach((cl, idx) => {
+      const sw = subtreeWidth[cl.id] || cl.width;
+      placeSubtree(cl, anchorCursor);
+      anchorCursor += sw;
+      if (idx < anchorList.length - 1) {
+        const curBand = cl.sideScore < -0.25 ? -1 : (cl.sideScore > 0.25 ? 1 : 0);
+        const nxtBand = anchorList[idx + 1].sideScore < -0.25 ? -1 : (anchorList[idx + 1].sideScore > 0.25 ? 1 : 0);
+        anchorCursor += (curBand !== nxtBand ? FAMILY_GAP + 18 : FAMILY_GAP);
+      }
+    });
+
+    // Đặt thêm các cluster mồ côi (không có cha mẹ hiển thị ở g-1) nếu có
+    for (let g = anchorGen + 1; g <= maxGen; g++) {
+      const row = clustersByGen[g] || [];
+      let maxRight = -Infinity;
+      row.forEach((cl) => {
+        if (assignedToParent.has(cl.id) && cl.x + cl.width > maxRight) maxRight = cl.x + cl.width;
+      });
+      let orphanCursor = Number.isFinite(maxRight) ? maxRight + FAMILY_GAP : 0;
+      row.forEach((cl) => {
+        if (!assignedToParent.has(cl.id)) {
+          placeSubtree(cl, orphanCursor);
+          orphanCursor += (subtreeWidth[cl.id] || cl.width) + FAMILY_GAP;
+        }
+      });
+      // Chống chồng lấn an toàn theo hàng (không đảo thứ tự)
+      const placed = row.slice().sort((a, b) => a.x - b.x);
+      for (let i = 1; i < placed.length; i++) {
+        const minX = placed[i - 1].x + placed[i - 1].width + CLUSTER_GAP;
+        if (placed[i].x < minX) placed[i].x = minX;
       }
       syncMemberPos(g);
     }
+    syncMemberPos(anchorGen);
 
-    // Khởi tạo ban đầu
-    for (let g = 0; g <= maxGen; g++) {
-      let cursor = 0;
-      (clustersByGen[g] || []).forEach((cl) => {
-        cl.x = cursor;
-        cl.preferredX = cursor;
-        cursor += cl.width + CLUSTER_GAP;
+    // Đi ngược lên các đời tổ tiên (anchorGen - 1 về 0), căn giữa theo toàn bộ con của mình
+    for (let g = anchorGen - 1; g >= 0; g--) {
+      const row = clustersByGen[g] || [];
+      row.forEach((cl) => {
+        const childXs = [];
+        cl.memberIds.forEach((mid) => {
+          childrenOf[mid].forEach((c) => {
+            if (visibleSet.has(c.childId) && posX[c.childId] !== undefined) {
+              childXs.push(posX[c.childId] + NODE_W / 2);
+            }
+          });
+        });
+        if (childXs.length > 0) {
+          const minC = Math.min(...childXs);
+          const maxC = Math.max(...childXs);
+          cl.x = (minC + maxC) / 2 - cl.width / 2;
+        } else {
+          cl.x = 0;
+        }
       });
-      packRow(g, true);
-    }
-
-    // Lặp cân bằng trên-xuống & dưới-lên (KHÔNG re-center từng hàng để nhánh thu gọn không kéo lệch nhánh khác)
-    for (let iter = 0; iter < 6; iter++) {
-      // Top-down: kéo con về dưới cha mẹ
-      for (let g = 1; g <= maxGen; g++) {
-        (clustersByGen[g] || []).forEach((cl) => {
-          const parentCenters = [];
-          cl.memberIds.forEach((mid) => {
-            parentsOf[mid].forEach((p) => {
-              if (visibleSet.has(p.parentId) && posX[p.parentId] !== undefined) {
-                parentCenters.push(posX[p.parentId] + NODE_W / 2);
-              }
-            });
-          });
-          if (parentCenters.length > 0) {
-            const avg = parentCenters.reduce((a, b) => a + b, 0) / parentCenters.length;
-            cl.preferredX = avg - cl.width / 2;
-          } else {
-            cl.preferredX = cl.x;
-          }
-        });
-        packRow(g, false);
+      // Chống chồng lấn trên hàng tổ tiên
+      for (let i = 1; i < row.length; i++) {
+        const minX = row[i - 1].x + row[i - 1].width + FAMILY_GAP;
+        if (row[i].x < minX) row[i].x = minX;
       }
-
-      // Bottom-up: kéo cha mẹ về giữa các con
-      for (let g = maxGen - 1; g >= 0; g--) {
-        (clustersByGen[g] || []).forEach((cl) => {
-          const childCenters = [];
-          cl.memberIds.forEach((mid) => {
-            childrenOf[mid].forEach((c) => {
-              if (visibleSet.has(c.childId) && posX[c.childId] !== undefined) {
-                childCenters.push(posX[c.childId] + NODE_W / 2);
-              }
-            });
-          });
-          if (childCenters.length > 0) {
-            const avg = childCenters.reduce((a, b) => a + b, 0) / childCenters.length;
-            cl.preferredX = avg - cl.width / 2;
-          } else {
-            cl.preferredX = cl.x;
-          }
-        });
-        packRow(g, false);
-      }
+      syncMemberPos(g);
     }
 
     // 6. Xuất nodes + chuẩn hóa bounds
@@ -603,9 +660,18 @@
           const cn = nodeById[ch.childId];
           const cx = cn.x + cn.width / 2;
           const cy = cn.y;
+          // Xác định màu đường nối theo nhánh gia đình
+          const pLineages = Array.from(fg.parentIds).map((pid) => memberMap[pid] && memberMap[pid].lineage).filter(Boolean);
+          let edgeLineage = 'paternal';
+          if (pLineages.includes('both') || (pLineages.includes('paternal') && pLineages.includes('maternal'))) {
+            edgeLineage = 'both';
+          } else if (pLineages.includes('maternal')) {
+            edgeLineage = 'maternal';
+          }
           edges.push({
             type: 'parent-child',
             linkType: ch.linkType,
+            lineage: edgeLineage,
             fromIds: Array.from(fg.parentIds),
             toId: ch.childId,
             points: [

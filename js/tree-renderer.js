@@ -234,10 +234,39 @@
       }, this.layerLabels);
     });
 
+    function buildRoundedPath(points, radius) {
+      if (!points || points.length === 0) return '';
+      if (points.length === 1) return 'M ' + points[0].x + ' ' + points[0].y;
+      let d = 'M ' + points[0].x + ' ' + points[0].y;
+      for (let i = 1; i < points.length - 1; i++) {
+        const p0 = points[i - 1];
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const v1x = p1.x - p0.x;
+        const v1y = p1.y - p0.y;
+        const v2x = p2.x - p1.x;
+        const v2y = p2.y - p1.y;
+        const len1 = Math.hypot(v1x, v1y);
+        const len2 = Math.hypot(v2x, v2y);
+        if (len1 < 0.5 || len2 < 0.5) {
+          d += ' L ' + p1.x + ' ' + p1.y;
+          continue;
+        }
+        const r = Math.min(radius, len1 / 2, len2 / 2);
+        const ax = p1.x - (v1x / len1) * r;
+        const ay = p1.y - (v1y / len1) * r;
+        const bx = p1.x + (v2x / len2) * r;
+        const by = p1.y + (v2y / len2) * r;
+        d += ' L ' + ax + ' ' + ay + ' Q ' + p1.x + ' ' + p1.y + ' ' + bx + ' ' + by;
+      }
+      const last = points[points.length - 1];
+      d += ' L ' + last.x + ' ' + last.y;
+      return d;
+    }
+
     // 2. Đường nối
     const hasHighlight = this.highlightIds.size >= 2;
     (layout.edges || []).forEach((edge) => {
-      const pts = edge.points.map((p) => p.x + ',' + p.y).join(' ');
       let isEdgeHighlighted = false;
       if (hasHighlight) {
         if (edge.type === 'union') {
@@ -255,9 +284,14 @@
         strokeWidth = edge.status === 'divorced' ? '1.8' : '2.2';
         if (edge.status === 'divorced') dash = '5 4';
         if (edge.status === 'widowed') stroke = '#7A6860';
-      } else if (edge.linkType === 'adopted' || edge.linkType === 'step') {
-        dash = '5 4';
-        stroke = '#8B9A8E';
+      } else {
+        if (edge.lineage === 'paternal') stroke = '#C99595';
+        else if (edge.lineage === 'maternal') stroke = '#7CA694';
+        else if (edge.lineage === 'both') stroke = '#C4A068';
+        if (edge.linkType === 'adopted' || edge.linkType === 'step') {
+          dash = '5 4';
+          stroke = '#8B9A8E';
+        }
       }
 
       if (isEdgeHighlighted) {
@@ -266,17 +300,20 @@
         dash = '';
       }
 
+      const dAttr = edge.type === 'parent-child'
+        ? buildRoundedPath(edge.points, 9)
+        : 'M ' + edge.points[0].x + ' ' + edge.points[0].y + ' L ' + edge.points[1].x + ' ' + edge.points[1].y;
       const attrs = {
-        points: pts,
+        d: dAttr,
         fill: 'none',
         stroke,
         'stroke-width': strokeWidth,
         'stroke-linecap': 'round',
         'stroke-linejoin': 'round',
-        opacity: hasHighlight && !isEdgeHighlighted ? '0.28' : '1'
+        opacity: hasHighlight && !isEdgeHighlighted ? '0.28' : '0.92'
       };
       if (dash) attrs['stroke-dasharray'] = dash;
-      const lineEl = el('polyline', attrs, this.layerEdges);
+      const lineEl = el('path', attrs, this.layerEdges);
       const tip = el('title', {}, lineEl);
       if (edge.type === 'union') {
         tip.textContent = edge.status === 'divorced' ? 'Đã ly hôn' : (edge.status === 'widowed' ? 'Vợ/chồng (một người đã mất)' : 'Đang kết hôn');
