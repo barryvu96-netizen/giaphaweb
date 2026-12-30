@@ -12,7 +12,9 @@
   let state = null;
   let currentTab = 'tree';
   let treeLineageFilter = 'both';
-  let treeViewMode = 'svg'; // 'svg' | 'list'
+  let treeViewMode = 'horizontal'; // 'svg' | 'horizontal' | 'list'
+  let focusBranchId = null;
+  const isSvgTreeMode = () => treeViewMode === 'svg' || treeViewMode === 'horizontal';
   let listGenFilter = 'all';
   let annivLineageFilter = 'both';
   let collapsedIds = new Set();
@@ -191,10 +193,28 @@
 
   // ================= TREE =================
   function renderTree(shouldFit) {
+    if (focusBranchId && !getMember(focusBranchId)) {
+      focusBranchId = null;
+    }
+
     lastLayout = GP.treeLayout.computeLayout(state, {
       lineageFilter: treeLineageFilter,
+      orientation: treeViewMode === 'horizontal' ? 'horizontal' : 'vertical',
+      focusBranchId,
       collapsedIds: treeViewMode === 'list' ? new Set() : collapsedIds
     });
+
+    const focusBanner = $('focus-branch-banner');
+    const focusText = $('focus-branch-text');
+    if (focusBanner && focusText) {
+      if (focusBranchId) {
+        const fm = getMember(focusBranchId);
+        focusText.textContent = 'Đang lọc nhánh: ' + (fm ? fm.fullName : '') + ' (' + lastLayout.nodes.length + ' người)';
+        focusBanner.classList.add('open');
+      } else {
+        focusBanner.classList.remove('open');
+      }
+    }
 
     const svgEl = $('tree-svg');
     const listEl = $('tree-list-view');
@@ -237,6 +257,7 @@
 
     const fullLayout = GP.treeLayout.computeLayout(state, {
       lineageFilter: treeLineageFilter,
+      focusBranchId,
       collapsedIds: new Set()
     });
     const nodeMap = {};
@@ -506,6 +527,7 @@
       rootKinHtml +
       '<div class="drawer-actions">' +
       '<button class="btn btn-gold btn-sm" id="dr-btn-kinship">⇄ Tra xưng hô</button>' +
+      '<button class="btn btn-sm" id="dr-btn-focus-branch">' + (focusBranchId === m.id ? '✕ Bỏ lọc nhánh' : '⑂ Xem nhánh này') + '</button>' +
       '<button class="btn btn-sm" id="dr-btn-set-root">◎ Đặt làm gốc</button>' +
       '<button class="btn btn-primary btn-sm edit-only" id="dr-btn-edit">✎ Sửa hồ sơ</button>' +
       '<button class="btn btn-danger btn-sm edit-only" id="dr-btn-delete">Xóa thành viên</button>' +
@@ -580,6 +602,25 @@
 
     // Bind events
     $('dr-btn-kinship').onclick = () => startQuickKinship(m.id);
+    const focusBranchBtn = $('dr-btn-focus-branch');
+    if (focusBranchBtn) {
+      focusBranchBtn.onclick = () => {
+        focusBranchId = focusBranchId === m.id ? null : m.id;
+        if (focusBranchId) {
+          collapsedIds.clear();
+          showToast('Đang lọc nhánh của ' + m.fullName + '.', 'success');
+        } else {
+          showToast('Đã hiển thị lại toàn bộ gia phả.');
+        }
+        if (global.innerWidth <= 768) {
+          closeProfileDrawer();
+        } else {
+          openProfileDrawer(m.id);
+        }
+        switchTab('tree');
+        renderTree(true);
+      };
+    }
     $('dr-btn-set-root').onclick = () => {
       state.settings.rootPersonId = m.id;
       persist();
@@ -1476,13 +1517,13 @@
     // Tự nhớ chế độ xem (Sơ đồ / Danh sách) riêng theo từng thiết bị
     try {
       const savedMode = global.localStorage.getItem(VIEW_MODE_KEY);
-      if (savedMode === 'svg' || savedMode === 'list') {
+      if (savedMode === 'svg' || savedMode === 'horizontal' || savedMode === 'list') {
         treeViewMode = savedMode;
       } else {
-        treeViewMode = global.innerWidth <= 768 ? 'list' : 'svg';
+        treeViewMode = global.innerWidth <= 768 ? 'list' : 'horizontal';
       }
     } catch (err) {
-      treeViewMode = global.innerWidth <= 768 ? 'list' : 'svg';
+      treeViewMode = global.innerWidth <= 768 ? 'list' : 'horizontal';
     }
     document.querySelectorAll('#tree-view-mode .seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === treeViewMode);
@@ -1543,7 +1584,7 @@
         btn.classList.add('active');
         treeViewMode = btn.dataset.view;
         try { global.localStorage.setItem(VIEW_MODE_KEY, treeViewMode); } catch (err) {}
-        renderTree(treeViewMode === 'svg');
+        renderTree(isSvgTreeMode());
       });
     });
 
@@ -1562,6 +1603,30 @@
     $('btn-add-member').addEventListener('click', () => openMemberModal(null));
     $('btn-start-quick-kinship').addEventListener('click', () => startQuickKinship(null));
     $('btn-cancel-pick').addEventListener('click', cancelQuickKinship);
+    const clearFocusBtn = $('btn-clear-focus-branch');
+    if (clearFocusBtn) {
+      clearFocusBtn.addEventListener('click', () => {
+        focusBranchId = null;
+        renderTree(true);
+      });
+    }
+    const collapseGen2Btn = $('btn-collapse-gen2');
+    if (collapseGen2Btn) {
+      collapseGen2Btn.addEventListener('click', () => {
+        const full = GP.treeLayout.computeLayout(state, {
+          lineageFilter: treeLineageFilter,
+          focusBranchId,
+          collapsedIds: new Set()
+        });
+        collapsedIds.clear();
+        full.nodes.forEach((n) => {
+          if (n.gen >= 1 && n.hasChildren) {
+            collapsedIds.add(n.id);
+          }
+        });
+        renderTree(true);
+      });
+    }
     $('btn-expand-all').addEventListener('click', () => {
       collapsedIds.clear();
       renderTree(true);
@@ -1956,7 +2021,7 @@
             isApplyingCloudUpdate = false;
             updateHeaderAndLock();
             refreshActiveTab();
-            if (!hasInitialCloudFit && currentTab === 'tree' && treeViewMode === 'svg') {
+            if (!hasInitialCloudFit && currentTab === 'tree' && isSvgTreeMode()) {
               hasInitialCloudFit = true;
               requestAnimationFrame(() => {
                 if (global.innerWidth <= 768 && state.settings.rootPersonId) {
@@ -1980,7 +2045,7 @@
 
     window.addEventListener('resize', () => {
       updateHeaderAndLock();
-      if (currentTab === 'tree' && treeViewMode === 'svg' && lastLayout) {
+      if (currentTab === 'tree' && isSvgTreeMode() && lastLayout) {
         if (global.innerWidth <= 768 && state.settings.rootPersonId) {
           renderer.focusMember(state.settings.rootPersonId, 0.78);
         } else {

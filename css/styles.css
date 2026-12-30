@@ -629,6 +629,11 @@ body.is-view-only .tree-workspace {
   color: var(--maternal-dark);
 }
 
+.seg-btn.active[data-view] {
+  background: var(--paternal-soft);
+  color: var(--paternal-dark);
+}
+
 .toolbar-right {
   display: flex;
   align-items: center;
@@ -656,6 +661,49 @@ body.is-view-only .tree-workspace {
 
 .kinship-pick-banner.open {
   display: flex;
+}
+
+/* Banner đang lọc nhánh tập trung */
+.focus-branch-banner {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #7A1F20;
+  color: #FFFDF9;
+  padding: 8px 10px 8px 16px;
+  border-radius: 999px;
+  display: none;
+  align-items: center;
+  gap: 12px;
+  box-shadow: var(--shadow-md);
+  z-index: 19;
+  font-size: 13px;
+  max-width: calc(100% - 32px);
+}
+
+.focus-branch-banner.open {
+  display: flex;
+}
+
+.kinship-pick-banner.open ~ .focus-branch-banner.open {
+  top: 112px;
+}
+
+.focus-branch-banner button {
+  border: none;
+  background: #C49A5C;
+  color: #FFFDF9;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.focus-branch-banner button:hover {
+  filter: brightness(1.06);
 }
 
 .kinship-pick-banner button {

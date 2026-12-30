@@ -15,9 +15,21 @@
   const GEN_GAP = 158;
   const PADDING = 70;
 
+  // Hằng số cho chế độ Sơ đồ Ngang (Trái → Phải)
+  const HORIZ_NODE_W = 204;
+  const HORIZ_NODE_H = 76;
+  const HORIZ_COUPLE_GAP = 12;
+  const HORIZ_CLUSTER_GAP = 22;
+  const HORIZ_FAMILY_GAP = 36;
+  const HORIZ_COL_GAP = 92;
+  const TOP_HEADER_PAD = 36;
+
   function computeLayout(state, options) {
     const opts = options || {};
     const lineageFilter = opts.lineageFilter || 'both';
+    const orientation = opts.orientation === 'horizontal' ? 'horizontal' : 'vertical';
+    const isHorizontal = orientation === 'horizontal';
+    const focusBranchId = opts.focusBranchId || null;
     const collapsedIds = opts.collapsedIds instanceof Set ? opts.collapsedIds : new Set();
 
     const members = state.members || [];
@@ -26,6 +38,7 @@
 
     if (members.length === 0) {
       return {
+        orientation,
         nodes: [],
         edges: [],
         genLabels: [],
@@ -125,6 +138,52 @@
             visibleSet.add(s.id);
           }
         });
+      });
+    }
+
+    // 2b. Lọc nhánh tập trung (focusBranchId): giữ bản thân + tổ tiên + con cháu + vợ/chồng
+    if (focusBranchId && memberMap[focusBranchId]) {
+      const branchSet = new Set();
+      const addWithSpouses = (id) => {
+        if (!memberMap[id]) return;
+        branchSet.add(id);
+        spousesOf[id].forEach((s) => {
+          if (memberMap[s.id]) branchSet.add(s.id);
+        });
+      };
+
+      addWithSpouses(focusBranchId);
+
+      // BFS ngược lấy toàn bộ tổ tiên
+      const ancQ = [focusBranchId];
+      const ancSeen = new Set([focusBranchId]);
+      while (ancQ.length > 0) {
+        const cur = ancQ.shift();
+        parentsOf[cur].forEach((p) => {
+          if (!ancSeen.has(p.parentId)) {
+            ancSeen.add(p.parentId);
+            addWithSpouses(p.parentId);
+            ancQ.push(p.parentId);
+          }
+        });
+      }
+
+      // BFS xuôi lấy toàn bộ con cháu
+      const descQ = [focusBranchId];
+      const descSeen = new Set([focusBranchId]);
+      while (descQ.length > 0) {
+        const cur = descQ.shift();
+        childrenOf[cur].forEach((c) => {
+          if (!descSeen.has(c.childId)) {
+            descSeen.add(c.childId);
+            addWithSpouses(c.childId);
+            descQ.push(c.childId);
+          }
+        });
+      }
+
+      Array.from(visibleSet).forEach((id) => {
+        if (!branchSet.has(id)) visibleSet.delete(id);
       });
     }
 
@@ -258,14 +317,21 @@
 
         const sideScore = comp.reduce((acc, x) => acc + getSideScore(x), 0) / comp.length;
         const primaryId = comp.find((x) => memberMap[x].lineage !== 'inlaw') || comp[0];
-        const width = comp.length * NODE_W + (comp.length - 1) * COUPLE_GAP;
+        const width = isHorizontal
+          ? HORIZ_NODE_W
+          : comp.length * NODE_W + (comp.length - 1) * COUPLE_GAP;
+        const height = isHorizontal
+          ? comp.length * HORIZ_NODE_H + (comp.length - 1) * HORIZ_COUPLE_GAP
+          : NODE_H;
         const cluster = {
           id: 'cl_' + g + '_' + clusters.length,
           gen: g,
           memberIds: comp,
           primaryId,
           width,
+          height,
           x: 0,
+          y: 0,
           sideScore,
           preferredX: null
         };
@@ -325,14 +391,24 @@
       });
     }
 
-    // 5. Bố cục theo ĐỘ RỘNG NHÁNH CON (Subtree-Width) để cha mẹ luôn nằm thẳng trên con — HẾT CHÉO DÂY!
-    const posX = {};
-    function syncMemberPos(g) {
-      (clustersByGen[g] || []).forEach((cl) => {
-        cl.memberIds.forEach((mid, idx) => {
-          posX[mid] = cl.x + idx * (NODE_W + COUPLE_GAP);
+    // Hàm đếm tổng số con cháu (+ vợ/chồng đi kèm) đang bị ẩn dưới một node thu gọn
+    function countHiddenDescendants(rootNodeId) {
+      const seen = new Set();
+      const queue = [];
+      childrenOf[rootNodeId].forEach((c) => queue.push(c.childId));
+      while (queue.length > 0) {
+        const ch = queue.shift();
+        if (seen.has(ch) || ch === rootNodeId) continue;
+        if (!hiddenByCollapse.has(ch)) continue;
+        seen.add(ch);
+        spousesOf[ch].forEach((s) => {
+          if (hiddenByCollapse.has(s.id) && parentsOf[s.id].length === 0) {
+            seen.add(s.id);
+          }
         });
-      });
+        childrenOf[ch].forEach((gc) => queue.push(gc.childId));
+      }
+      return seen.size;
     }
 
     // Tìm thế hệ neo (anchorGen): đời đầu tiên có cặp vợ/chồng cầu nối từ 2 gia đình cha mẹ khác nhau
@@ -381,6 +457,348 @@
           childClustersOf[parentCl.id].push(cl);
           assignedToParent.add(cl.id);
         }
+      });
+    }
+
+    // 5. Bố cục theo hướng Dọc (Vertical) hoặc Ngang (Horizontal)
+    if (isHorizontal) {
+      const posY = {};
+      const syncMemberPosY = (g) => {
+        (clustersByGen[g] || []).forEach((cl) => {
+          cl.memberIds.forEach((mid, idx) => {
+            posY[mid] = cl.y + idx * (HORIZ_NODE_H + HORIZ_COUPLE_GAP);
+          });
+        });
+      };
+
+      // Tính subtreeHeight từ phải sang trái (maxGen -> anchorGen)
+      const subtreeHeight = {};
+      for (let g = maxGen; g >= anchorGen; g--) {
+        (clustersByGen[g] || []).forEach((cl) => {
+          const kids = childClustersOf[cl.id] || [];
+          if (kids.length === 0) {
+            subtreeHeight[cl.id] = cl.height;
+          } else {
+            let sum = 0;
+            kids.forEach((k, idx) => {
+              sum += subtreeHeight[k.id];
+              if (idx < kids.length - 1) {
+                const kHasKids = (childClustersOf[k.id] || []).length > 0;
+                const nextHasKids = (childClustersOf[kids[idx + 1].id] || []).length > 0;
+                sum += (kHasKids || nextHasKids) ? HORIZ_FAMILY_GAP : HORIZ_CLUSTER_GAP;
+              }
+            });
+            subtreeHeight[cl.id] = Math.max(cl.height, sum);
+          }
+        });
+      }
+
+      // Đặt vị trí đệ quy từ trái sang phải (cha mẹ căn giữa theo chiều dọc của con trực tiếp)
+      function placeSubtreeY(cl, slotTop) {
+        const slotH = subtreeHeight[cl.id] || cl.height;
+        const kids = childClustersOf[cl.id] || [];
+        if (kids.length === 0) {
+          cl.y = slotTop + (slotH - cl.height) / 2;
+          return;
+        }
+        let totalKidsH = 0;
+        kids.forEach((k, idx) => {
+          totalKidsH += subtreeHeight[k.id];
+          if (idx < kids.length - 1) {
+            const kHasKids = (childClustersOf[k.id] || []).length > 0;
+            const nextHasKids = (childClustersOf[kids[idx + 1].id] || []).length > 0;
+            totalKidsH += (kHasKids || nextHasKids) ? HORIZ_FAMILY_GAP : HORIZ_CLUSTER_GAP;
+          }
+        });
+        let cursor = slotTop + (slotH - totalKidsH) / 2;
+        let firstKidCenter = null;
+        let lastKidCenter = null;
+        kids.forEach((k, idx) => {
+          const kh = subtreeHeight[k.id];
+          placeSubtreeY(k, cursor);
+          const kc = k.y + k.height / 2;
+          if (firstKidCenter === null) firstKidCenter = kc;
+          lastKidCenter = kc;
+          cursor += kh;
+          if (idx < kids.length - 1) {
+            const kHasKids = (childClustersOf[k.id] || []).length > 0;
+            const nextHasKids = (childClustersOf[kids[idx + 1].id] || []).length > 0;
+            cursor += (kHasKids || nextHasKids) ? HORIZ_FAMILY_GAP : HORIZ_CLUSTER_GAP;
+          }
+        });
+        const desiredMid = (firstKidCenter + lastKidCenter) / 2;
+        cl.y = desiredMid - cl.height / 2;
+      }
+
+      let anchorCursorY = 0;
+      const anchorListH = clustersByGen[anchorGen] || [];
+      anchorListH.forEach((cl, idx) => {
+        const sh = subtreeHeight[cl.id] || cl.height;
+        placeSubtreeY(cl, anchorCursorY);
+        anchorCursorY += sh;
+        if (idx < anchorListH.length - 1) {
+          const curBand = cl.sideScore < -0.25 ? -1 : (cl.sideScore > 0.25 ? 1 : 0);
+          const nxtBand = anchorListH[idx + 1].sideScore < -0.25 ? -1 : (anchorListH[idx + 1].sideScore > 0.25 ? 1 : 0);
+          anchorCursorY += (curBand !== nxtBand ? HORIZ_FAMILY_GAP + 18 : HORIZ_FAMILY_GAP);
+        }
+      });
+
+      // Đặt thêm cluster mồ côi nếu có và chống chồng lấn theo Y
+      for (let g = anchorGen + 1; g <= maxGen; g++) {
+        const row = clustersByGen[g] || [];
+        let maxBottom = -Infinity;
+        row.forEach((cl) => {
+          if (assignedToParent.has(cl.id) && cl.y + cl.height > maxBottom) maxBottom = cl.y + cl.height;
+        });
+        let orphanCursorY = Number.isFinite(maxBottom) ? maxBottom + HORIZ_FAMILY_GAP : 0;
+        row.forEach((cl) => {
+          if (!assignedToParent.has(cl.id)) {
+            placeSubtreeY(cl, orphanCursorY);
+            orphanCursorY += (subtreeHeight[cl.id] || cl.height) + HORIZ_FAMILY_GAP;
+          }
+        });
+        const placed = row.slice().sort((a, b) => a.y - b.y);
+        for (let i = 1; i < placed.length; i++) {
+          const minY = placed[i - 1].y + placed[i - 1].height + HORIZ_CLUSTER_GAP;
+          if (placed[i].y < minY) placed[i].y = minY;
+        }
+        syncMemberPosY(g);
+      }
+      syncMemberPosY(anchorGen);
+
+      // Đi ngược lên các đời tổ tiên (anchorGen - 1 -> 0)
+      for (let g = anchorGen - 1; g >= 0; g--) {
+        const row = clustersByGen[g] || [];
+        row.forEach((cl) => {
+          const childYs = [];
+          cl.memberIds.forEach((mid) => {
+            childrenOf[mid].forEach((c) => {
+              if (visibleSet.has(c.childId) && posY[c.childId] !== undefined) {
+                childYs.push(posY[c.childId] + HORIZ_NODE_H / 2);
+              }
+            });
+          });
+          if (childYs.length > 0) {
+            const minC = Math.min(...childYs);
+            const maxC = Math.max(...childYs);
+            cl.y = (minC + maxC) / 2 - cl.height / 2;
+          } else {
+            cl.y = 0;
+          }
+        });
+        for (let i = 1; i < row.length; i++) {
+          const minY = row[i - 1].y + row[i - 1].height + HORIZ_FAMILY_GAP;
+          if (row[i].y < minY) row[i].y = minY;
+        }
+        syncMemberPosY(g);
+      }
+
+      // Chuẩn hóa bounds & xuất nodes
+      let minY = Infinity;
+      let maxY = -Infinity;
+      visibleSet.forEach((id) => {
+        if (posY[id] < minY) minY = posY[id];
+        if (posY[id] + HORIZ_NODE_H > maxY) maxY = posY[id] + HORIZ_NODE_H;
+      });
+      if (!Number.isFinite(minY)) { minY = 0; maxY = HORIZ_NODE_H; }
+
+      const offsetY = PADDING + TOP_HEADER_PAD - minY;
+      const nodes = [];
+      const nodeById = {};
+
+      visibleSet.forEach((id) => {
+        const m = memberMap[id];
+        const g = genMap[id];
+        const x = PADDING + g * (HORIZ_NODE_W + HORIZ_COL_GAP);
+        const y = posY[id] + offsetY;
+        const hasChildren = childrenOf[id].length > 0;
+        const allChildrenHidden = hasChildren && childrenOf[id].every((c) => !visibleSet.has(c.childId));
+        const isCollapsed = collapsedIds.has(id) || allChildrenHidden;
+        const hiddenDescendantCount = isCollapsed && hasChildren ? countHiddenDescendants(id) : 0;
+        const node = {
+          id,
+          member: m,
+          x,
+          y,
+          width: HORIZ_NODE_W,
+          height: HORIZ_NODE_H,
+          gen: g,
+          hasChildren,
+          isCollapsed,
+          hiddenDescendantCount,
+          isRoot: id === rootId
+        };
+        nodes.push(node);
+        nodeById[id] = node;
+      });
+
+      const edges = [];
+
+      // Union edges dọc nối đáy thẻ trên -> đỉnh thẻ dưới
+      unions.forEach((u) => {
+        const n1 = nodeById[u.partner1Id];
+        const n2 = nodeById[u.partner2Id];
+        if (!n1 || !n2) return;
+        const top = n1.y <= n2.y ? n1 : n2;
+        const bottom = n1.y <= n2.y ? n2 : n1;
+        const midX = top.x + top.width / 2;
+        edges.push({
+          type: 'union',
+          id: u.id,
+          status: u.status || 'married',
+          fromId: top.id,
+          toId: bottom.id,
+          points: [
+            { x: midX, y: top.y + top.height },
+            { x: midX, y: bottom.y }
+          ]
+        });
+      });
+
+      // Resolve union cho con
+      const visibleLinksByChild = {};
+      parentLinks.forEach((link) => {
+        if (!nodeById[link.parentId] || !nodeById[link.childId]) return;
+        if (!visibleLinksByChild[link.childId]) visibleLinksByChild[link.childId] = [];
+        visibleLinksByChild[link.childId].push(link);
+      });
+
+      const resolvedUnionByChild = {};
+      Object.keys(visibleLinksByChild).forEach((childId) => {
+        const links = visibleLinksByChild[childId];
+        const explicitLink = links.find((l) => {
+          if (!l.unionId) return false;
+          const u = unions.find((x) => x.id === l.unionId);
+          return u && nodeById[u.partner1Id] && nodeById[u.partner2Id];
+        });
+        if (explicitLink) {
+          resolvedUnionByChild[childId] = unions.find((x) => x.id === explicitLink.unionId);
+          return;
+        }
+        if (links.length >= 2) {
+          const pidSet = new Set(links.map((l) => l.parentId));
+          const matched = unions.filter((u) =>
+            pidSet.has(u.partner1Id) && pidSet.has(u.partner2Id) &&
+            nodeById[u.partner1Id] && nodeById[u.partner2Id]
+          );
+          if (matched.length > 0) {
+            matched.sort((a, b) => {
+              const rank = (s) => (s === 'married' ? 0 : (s === 'widowed' ? 1 : 2));
+              return rank(a.status) - rank(b.status);
+            });
+            resolvedUnionByChild[childId] = matched[0];
+          }
+        }
+      });
+
+      const familyGroups = {};
+      parentLinks.forEach((link) => {
+        if (!nodeById[link.parentId] || !nodeById[link.childId]) return;
+        const pn = nodeById[link.parentId];
+        let key = 'single_' + link.parentId;
+        let anchorX = pn.x + pn.width;
+        let anchorY = pn.y + pn.height / 2;
+        let gen = pn.gen;
+
+        const u = resolvedUnionByChild[link.childId];
+        if (u && (u.partner1Id === link.parentId || u.partner2Id === link.parentId)) {
+          key = 'union_' + u.id;
+          const a = nodeById[u.partner1Id];
+          const b = nodeById[u.partner2Id];
+          const top = a.y <= b.y ? a : b;
+          const bottom = a.y <= b.y ? b : a;
+          anchorX = top.x + top.width / 2;
+          anchorY = (top.y + top.height + bottom.y) / 2;
+        }
+
+        if (!familyGroups[key]) {
+          familyGroups[key] = { key, gen, anchorX, anchorY, parentIds: new Set(), children: {} };
+        }
+        familyGroups[key].parentIds.add(link.parentId);
+        const prevLink = familyGroups[key].children[link.childId];
+        if (!prevLink || link.type === 'biological') {
+          familyGroups[key].children[link.childId] = { childId: link.childId, linkType: link.type || 'biological' };
+        }
+      });
+
+      // Chia làn busX giữa các cột đời
+      const groupsByGen = {};
+      Object.values(familyGroups).forEach((fg) => {
+        if (!groupsByGen[fg.gen]) groupsByGen[fg.gen] = [];
+        groupsByGen[fg.gen].push(fg);
+      });
+
+      Object.keys(groupsByGen).forEach((gKey) => {
+        const list = groupsByGen[gKey];
+        list.sort((a, b) => a.anchorY - b.anchorY);
+        const colRight = PADDING + Number(gKey) * (HORIZ_NODE_W + HORIZ_COL_GAP) + HORIZ_NODE_W;
+        list.forEach((fg, idx) => {
+          const laneCount = Math.min(list.length, 4);
+          const lane = idx % laneCount;
+          const busX = colRight + 22 + (lane / Math.max(1, laneCount)) * (HORIZ_COL_GAP - 38);
+          const childList = Object.values(fg.children);
+
+          childList.forEach((ch) => {
+            const cn = nodeById[ch.childId];
+            const cx = cn.x;
+            const cy = cn.y + cn.height / 2;
+            const pLineages = Array.from(fg.parentIds).map((pid) => memberMap[pid] && memberMap[pid].lineage).filter(Boolean);
+            let edgeLineage = 'paternal';
+            if (pLineages.includes('both') || (pLineages.includes('paternal') && pLineages.includes('maternal'))) {
+              edgeLineage = 'both';
+            } else if (pLineages.includes('maternal')) {
+              edgeLineage = 'maternal';
+            }
+            edges.push({
+              type: 'parent-child',
+              linkType: ch.linkType,
+              lineage: edgeLineage,
+              fromIds: Array.from(fg.parentIds),
+              toId: ch.childId,
+              points: [
+                { x: fg.anchorX, y: fg.anchorY },
+                { x: busX, y: fg.anchorY },
+                { x: busX, y: cy },
+                { x: cx, y: cy }
+              ]
+            });
+          });
+        });
+      });
+
+      const genLabels = [];
+      for (let g = 0; g <= maxGen; g++) {
+        if (clustersByGen[g] && clustersByGen[g].length > 0) {
+          const colLeft = PADDING + g * (HORIZ_NODE_W + HORIZ_COL_GAP);
+          genLabels.push({
+            gen: g,
+            label: 'Đời ' + (g + 1),
+            x: colLeft + HORIZ_NODE_W / 2,
+            y: 34,
+            sepX: g < maxGen ? colLeft + HORIZ_NODE_W + HORIZ_COL_GAP / 2 : null
+          });
+        }
+      }
+
+      const totalW = (maxGen + 1) * (HORIZ_NODE_W + HORIZ_COL_GAP) - HORIZ_COL_GAP + PADDING * 2;
+      const totalH = maxY - minY + TOP_HEADER_PAD + PADDING * 2;
+
+      return {
+        orientation: 'horizontal',
+        nodes,
+        edges,
+        genLabels,
+        bounds: { x: 0, y: 0, width: Math.max(600, totalW), height: Math.max(360, totalH) }
+      };
+    }
+
+    // 5. Bố cục Dọc theo ĐỘ RỘNG NHÁNH CON (Subtree-Width) để cha mẹ luôn nằm thẳng trên con — HẾT CHÉO DÂY!
+    const posX = {};
+    function syncMemberPos(g) {
+      (clustersByGen[g] || []).forEach((cl) => {
+        cl.memberIds.forEach((mid, idx) => {
+          posX[mid] = cl.x + idx * (NODE_W + COUPLE_GAP);
+        });
       });
     }
 
@@ -530,6 +948,8 @@
       const y = PADDING + g * GEN_GAP;
       const hasChildren = childrenOf[id].length > 0;
       const allChildrenHidden = hasChildren && childrenOf[id].every((c) => !visibleSet.has(c.childId));
+      const isCollapsed = collapsedIds.has(id) || allChildrenHidden;
+      const hiddenDescendantCount = isCollapsed && hasChildren ? countHiddenDescendants(id) : 0;
       const node = {
         id,
         member: m,
@@ -539,7 +959,8 @@
         height: NODE_H,
         gen: g,
         hasChildren,
-        isCollapsed: collapsedIds.has(id) || allChildrenHidden,
+        isCollapsed,
+        hiddenDescendantCount,
         isRoot: id === rootId
       };
       nodes.push(node);
@@ -700,6 +1121,7 @@
     const totalH = (maxGen + 1) * GEN_GAP - (GEN_GAP - NODE_H) + PADDING * 2;
 
     return {
+      orientation: 'vertical',
       nodes,
       edges,
       genLabels,

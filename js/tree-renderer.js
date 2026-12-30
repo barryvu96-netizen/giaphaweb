@@ -210,28 +210,55 @@
     this.layerEdges.innerHTML = '';
     this.layerNodes.innerHTML = '';
 
-    // 1. Nhãn thế hệ bên trái (Đời 1, Đời 2...)
+    // 1. Nhãn thế hệ (Dọc: bên trái; Ngang: trên đầu mỗi cột)
+    const isHorizontal = layout.orientation === 'horizontal';
     (layout.genLabels || []).forEach((gl) => {
-      const text = el('text', {
-        x: 16,
-        y: gl.y + 4,
-        fill: '#9C8A7A',
-        'font-size': '11',
-        'font-weight': '600',
-        'font-family': 'Be Vietnam Pro, sans-serif',
-        class: 'gen-label'
-      }, this.layerLabels);
-      text.textContent = gl.label;
+      if (isHorizontal) {
+        const text = el('text', {
+          x: gl.x,
+          y: gl.y,
+          'text-anchor': 'middle',
+          fill: '#9C8A7A',
+          'font-size': '12',
+          'font-weight': '700',
+          'font-family': 'Be Vietnam Pro, sans-serif',
+          class: 'gen-label'
+        }, this.layerLabels);
+        text.textContent = gl.label;
 
-      el('line', {
-        x1: 60,
-        y1: gl.y,
-        x2: layout.bounds.width - 24,
-        y2: gl.y,
-        stroke: '#ECE3D6',
-        'stroke-width': '1',
-        'stroke-dasharray': '4 6'
-      }, this.layerLabels);
+        if (gl.sepX !== null && gl.sepX !== undefined) {
+          el('line', {
+            x1: gl.sepX,
+            y1: 48,
+            x2: gl.sepX,
+            y2: Math.max(80, layout.bounds.height - 20),
+            stroke: '#ECE3D6',
+            'stroke-width': '1',
+            'stroke-dasharray': '4 6'
+          }, this.layerLabels);
+        }
+      } else {
+        const text = el('text', {
+          x: 16,
+          y: gl.y + 4,
+          fill: '#9C8A7A',
+          'font-size': '11',
+          'font-weight': '600',
+          'font-family': 'Be Vietnam Pro, sans-serif',
+          class: 'gen-label'
+        }, this.layerLabels);
+        text.textContent = gl.label;
+
+        el('line', {
+          x1: 60,
+          y1: gl.y,
+          x2: layout.bounds.width - 24,
+          y2: gl.y,
+          stroke: '#ECE3D6',
+          'stroke-width': '1',
+          'stroke-dasharray': '4 6'
+        }, this.layerLabels);
+      }
     });
 
     function buildRoundedPath(points, radius) {
@@ -321,10 +348,10 @@
         tip.textContent = edge.linkType === 'adopted' ? 'Con nuôi' : (edge.linkType === 'step' ? 'Con riêng' : 'Con ruột');
       }
 
-      // Ký hiệu nhỏ cho ly hôn / kết hôn
+      // Ký hiệu nhỏ cho ly hôn / kết hôn (hoạt động đúng cho cả nối ngang và nối dọc)
       if (edge.type === 'union' && edge.points.length === 2) {
         const mx = (edge.points[0].x + edge.points[1].x) / 2;
-        const my = edge.points[0].y;
+        const my = (edge.points[0].y + edge.points[1].y) / 2;
         if (edge.status === 'divorced') {
           const t = el('text', {
             x: mx,
@@ -397,32 +424,38 @@
         fill: accent
       }, g);
 
-      // Clip path cho ảnh đại diện
+      // Clip path cho ảnh đại diện (tự co gọn khi node.height <= 78)
+      const isCompact = node.height <= 78;
+      const avR = isCompact ? 19 : 21;
+      const avCx = isCompact ? 30 : 32;
+      const avCy = node.height / 2;
+      const textX = isCompact ? 56 : 61;
+
       const clipId = 'av_clip_' + node.id;
       const cp = el('clipPath', { id: clipId }, this.clipGroup);
-      el('circle', { cx: 32, cy: node.height / 2, r: 21 }, cp);
+      el('circle', { cx: avCx, cy: avCy, r: avR }, cp);
 
       if (m.avatar) {
-        el('circle', { cx: 32, cy: node.height / 2, r: 22, fill: '#EAE0D3' }, g);
+        el('circle', { cx: avCx, cy: avCy, r: avR + 1, fill: '#EAE0D3' }, g);
         el('image', {
           href: m.avatar,
-          x: 11,
-          y: node.height / 2 - 21,
-          width: 42,
-          height: 42,
+          x: avCx - avR,
+          y: avCy - avR,
+          width: avR * 2,
+          height: avR * 2,
           preserveAspectRatio: 'xMidYMid slice',
           'clip-path': 'url(#' + clipId + ')'
         }, g);
       } else {
         const avBg = m.gender === 'female' ? '#F3DFDA' : '#DCE6E1';
         const avText = m.gender === 'female' ? '#8E3B3B' : '#2E594A';
-        el('circle', { cx: 32, cy: node.height / 2, r: 21, fill: avBg }, g);
+        el('circle', { cx: avCx, cy: avCy, r: avR, fill: avBg }, g);
         const initials = el('text', {
-          x: 32,
-          y: node.height / 2 + 5,
+          x: avCx,
+          y: avCy + 4.5,
           'text-anchor': 'middle',
           fill: avText,
-          'font-size': '13',
+          'font-size': isCompact ? '12' : '13',
           'font-weight': '700',
           'font-family': 'Be Vietnam Pro, sans-serif'
         }, g);
@@ -456,10 +489,10 @@
       if (isTwoLines) {
         nameLines.forEach((ln, idx) => {
           const elLn = el('text', {
-            x: 61,
-            y: idx === 0 ? 25 : 40,
+            x: textX,
+            y: isCompact ? (idx === 0 ? 22 : 35) : (idx === 0 ? 25 : 40),
             fill: '#2A211C',
-            'font-size': '12',
+            'font-size': isCompact ? '11.5' : '12',
             'font-weight': '700',
             'font-family': 'Be Vietnam Pro, sans-serif'
           }, g);
@@ -467,10 +500,10 @@
         });
       } else {
         const nameEl = el('text', {
-          x: 61,
-          y: 30,
+          x: textX,
+          y: isCompact ? 26 : 30,
           fill: '#2A211C',
-          'font-size': '12.5',
+          'font-size': isCompact ? '12' : '12.5',
           'font-weight': '700',
           'font-family': 'Be Vietnam Pro, sans-serif'
         }, g);
@@ -482,19 +515,19 @@
       const subText = (m.nickname ? m.nickname : GP.schema.LINEAGE_LABELS[m.lineage] || '');
       const subShort = subText.length > 21 ? subText.slice(0, 20) + '…' : subText;
       const nickEl = el('text', {
-        x: 61,
-        y: isTwoLines ? 57 : 48,
+        x: textX,
+        y: isCompact ? (isTwoLines ? 49 : 44) : (isTwoLines ? 57 : 48),
         fill: '#6D5E53',
-        'font-size': '10.5',
+        'font-size': isCompact ? '10' : '10.5',
         'font-family': 'Be Vietnam Pro, sans-serif'
       }, g);
       nickEl.textContent = subShort;
 
       const lifeEl = el('text', {
-        x: 61,
-        y: isTwoLines ? 72 : 65,
+        x: textX,
+        y: isCompact ? (isTwoLines ? 63 : 59) : (isTwoLines ? 72 : 65),
         fill: m.isDeceased ? '#8C624A' : '#8C7D70',
-        'font-size': '10.2',
+        'font-size': isCompact ? '9.8' : '10.2',
         'font-weight': m.isDeceased ? '600' : '400',
         'font-family': 'Be Vietnam Pro, sans-serif'
       }, g);
@@ -551,32 +584,66 @@
         if (this.callbacks.onNodeClick) this.callbacks.onNodeClick(node.id);
       });
 
-      // Nút thu gọn / mở rộng nhánh nếu có con
+      // Nút thu gọn / mở rộng nhánh nếu có con (hiện +N khi đang thu gọn và có con cháu ẩn)
       if (node.hasChildren) {
+        const btnX = isHorizontal ? node.width : (node.width / 2);
+        const btnY = isHorizontal ? (node.height / 2) : node.height;
+        const hiddenCount = node.hiddenDescendantCount || 0;
+        const showCountPill = node.isCollapsed && hiddenCount > 0;
+
         const btn = el('g', {
           class: 'node-collapse-btn',
-          transform: 'translate(' + (node.width / 2) + ' ' + node.height + ')',
+          transform: 'translate(' + btnX + ' ' + btnY + ')',
           style: 'cursor:pointer'
         }, g);
-        el('title', {}, btn).textContent = node.isCollapsed ? 'Mở rộng nhánh con' : 'Thu gọn nhánh con';
-        el('circle', {
-          cx: 0,
-          cy: 0,
-          r: 9,
-          fill: node.isCollapsed ? '#9E2A2B' : '#FFFDF9',
-          stroke: '#9E2A2B',
-          'stroke-width': '1.4'
-        }, btn);
-        const sign = el('text', {
-          x: 0,
-          y: 4,
-          'text-anchor': 'middle',
-          fill: node.isCollapsed ? '#FFFDF9' : '#9E2A2B',
-          'font-size': '13',
-          'font-weight': '700',
-          'font-family': 'Be Vietnam Pro, sans-serif'
-        }, btn);
-        sign.textContent = node.isCollapsed ? '+' : '−';
+        el('title', {}, btn).textContent = node.isCollapsed
+          ? (hiddenCount > 0 ? 'Mở rộng nhánh con (' + hiddenCount + ' người đang ẩn)' : 'Mở rộng nhánh con')
+          : 'Thu gọn nhánh con';
+
+        if (showCountPill) {
+          const label = '+' + hiddenCount;
+          const pillW = Math.max(24, label.length * 7 + 10);
+          el('rect', {
+            x: -pillW / 2,
+            y: -9,
+            width: pillW,
+            height: 18,
+            rx: 9,
+            ry: 9,
+            fill: '#9E2A2B',
+            stroke: '#FFFDF9',
+            'stroke-width': '1.4'
+          }, btn);
+          const sign = el('text', {
+            x: 0,
+            y: 3.8,
+            'text-anchor': 'middle',
+            fill: '#FFFDF9',
+            'font-size': '10.5',
+            'font-weight': '700',
+            'font-family': 'Be Vietnam Pro, sans-serif'
+          }, btn);
+          sign.textContent = label;
+        } else {
+          el('circle', {
+            cx: 0,
+            cy: 0,
+            r: 9,
+            fill: node.isCollapsed ? '#9E2A2B' : '#FFFDF9',
+            stroke: '#9E2A2B',
+            'stroke-width': '1.4'
+          }, btn);
+          const sign = el('text', {
+            x: 0,
+            y: 4,
+            'text-anchor': 'middle',
+            fill: node.isCollapsed ? '#FFFDF9' : '#9E2A2B',
+            'font-size': '13',
+            'font-weight': '700',
+            'font-family': 'Be Vietnam Pro, sans-serif'
+          }, btn);
+          sign.textContent = node.isCollapsed ? '+' : '−';
+        }
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           if (this.callbacks.onToggleCollapse) this.callbacks.onToggleCollapse(node.id);

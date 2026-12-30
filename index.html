@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=9">
+  <link rel="stylesheet" href="css/styles.css?v=10">
 </head>
 <body>
 
@@ -109,7 +109,8 @@
               <button class="seg-btn" data-lineage="maternal">Bên Ngoại</button>
             </div>
             <div class="segmented" role="group" aria-label="Chế độ hiển thị" id="tree-view-mode">
-              <button class="seg-btn active" data-view="svg">Sơ đồ</button>
+              <button class="seg-btn active" data-view="svg">Dọc</button>
+              <button class="seg-btn" data-view="horizontal">Ngang</button>
               <button class="seg-btn" data-view="list">Danh sách</button>
             </div>
           </div>
@@ -118,6 +119,7 @@
             <button id="btn-start-quick-kinship" class="btn btn-gold btn-sm" title="Chọn 2 người trực tiếp trên cây để biết xưng hô">
               ⇄ Xưng hô
             </button>
+            <button id="btn-collapse-gen2" class="btn btn-sm" title="Thu gọn từ Đời 2 trở xuống">Thu gọn</button>
             <button id="btn-expand-all" class="btn btn-sm" title="Mở rộng toàn bộ nhánh">Mở hết</button>
             <button id="btn-add-member" class="btn btn-primary btn-sm edit-only">+ Thêm</button>
           </div>
@@ -126,6 +128,11 @@
         <div id="kinship-pick-banner" class="kinship-pick-banner">
           <span id="kinship-pick-text">Chọn nhân vật thứ nhất trên cây...</span>
           <button id="btn-cancel-pick" type="button">Hủy</button>
+        </div>
+
+        <div id="focus-branch-banner" class="focus-branch-banner">
+          <span id="focus-branch-text">Đang lọc nhánh</span>
+          <button id="btn-clear-focus-branch" type="button">Xem toàn bộ</button>
         </div>
 
         <svg id="tree-svg" class="tree-svg" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -631,17 +638,17 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
   <!-- Scripts nạp theo đúng thứ tự phụ thuộc (không dùng type="module" để mở trực tiếp file:// không bị CORS) -->
-  <script src="js/schema.js?v=9"></script>
-  <script src="js/storage.js?v=9"></script>
-  <script src="js/seed-data.js?v=9"></script>
-  <script src="js/anniversary.js?v=9"></script>
-  <script src="js/kinship.js?v=9"></script>
-  <script src="js/tree-layout.js?v=9"></script>
-  <script src="js/tree-renderer.js?v=9"></script>
-  <script src="js/export.js?v=9"></script>
-  <script src="js/firebase-config.js?v=9"></script>
-  <script src="js/firebase-sync.js?v=9"></script>
-  <script src="js/avatar-cropper.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/schema.js?v=10"></script>
+  <script src="js/storage.js?v=10"></script>
+  <script src="js/seed-data.js?v=10"></script>
+  <script src="js/anniversary.js?v=10"></script>
+  <script src="js/kinship.js?v=10"></script>
+  <script src="js/tree-layout.js?v=10"></script>
+  <script src="js/tree-renderer.js?v=10"></script>
+  <script src="js/export.js?v=10"></script>
+  <script src="js/firebase-config.js?v=10"></script>
+  <script src="js/firebase-sync.js?v=10"></script>
+  <script src="js/avatar-cropper.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>
